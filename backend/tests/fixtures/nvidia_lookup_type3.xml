@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<LookupValueSearch><LookupValues>
+<LookupValue ParentID="111">
+<Name>GeForce RTX 2050</Name>
+<Value>978</Value>
+</LookupValue>
+<LookupValue ParentID="112">
+<Name>GeForce GTX 1650 SUPER</Name>
+<Value>911</Value>
+</LookupValue>
+<LookupValue ParentID="112">
+<Name>GeForce GTX 1650</Name>
+<Value>897</Value>
+</LookupValue>
+<LookupValue ParentID="115">
+<Name>GeForce GTX 1650 Ti</Name>
+<Value>921</Value>
+</LookupValue>
+<LookupValue ParentID="115">
+<Name>GeForce GTX 1650</Name>
+<Value>898</Value>
+</LookupValue>
+<LookupValue ParentID="120">
+<Name>GeForce RTX 3060 Ti</Name>
+<Value>934</Value>
+</LookupValue>
+<LookupValue ParentID="120">
+<Name>GeForce RTX 3060</Name>
+<Value>942</Value>
+</LookupValue>
+<LookupValue ParentID="123">
+<Name>GeForce RTX 3060 Laptop GPU</Name>
+<Value>940</Value>
+</LookupValue>
+<LookupValue ParentID="127">
+<Name>NVIDIA GeForce RTX 4060 Ti</Name>
+<Value>1022</Value>
+</LookupValue>
+<LookupValue ParentID="127">
+<Name>NVIDIA GeForce RTX 4060</Name>
+<Value>1023</Value>
+</LookupValue>
+<LookupValue ParentID="129">
+<Name>GeForce RTX 4060 Laptop GPU</Name>
+<Value>1007</Value>
+</LookupValue>
+<LookupValue ParentID="131">
+<Name>NVIDIA GeForce RTX 5070 Ti</Name>
+<Value>1068</Value>
+</LookupValue>
+<LookupValue ParentID="131">
+<Name>NVIDIA GeForce RTX 5070</Name>
+<Value>1070</Value>
+</LookupValue>
+<LookupValue ParentID="133">
+<Name>NVIDIA GeForce RTX 5070 Ti Laptop GPU</Name>
+<Value>1075</Value>
+</LookupValue>
+<LookupValue ParentID="133">
+<Name>NVIDIA GeForce RTX 5070 Laptop GPU</Name>
+<Value>1077</Value>
+</LookupValue>
+</LookupValues></LookupValueSearch>

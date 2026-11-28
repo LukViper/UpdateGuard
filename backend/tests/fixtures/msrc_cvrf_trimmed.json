@@ -1,0 +1,619 @@
+{
+ "DocumentTitle": {
+  "Value": "November 2026 Security Updates"
+ },
+ "DocumentTracking": {
+  "Identification": {
+   "ID": {
+    "Value": "2026-Nov"
+   },
+   "Alias": {
+    "Value": "2026-Nov"
+   }
+  },
+  "Status": 2,
+  "Version": "1.0",
+  "RevisionHistory": [
+   {
+    "Number": "2612",
+    "Date": "2026-11-26T01:08:22",
+    "Description": {
+     "Value": "November 2026 Security Updates"
+    }
+   }
+  ],
+  "InitialReleaseDate": "2026-11-10T08:00:00",
+  "CurrentReleaseDate": "2026-11-26T01:08:22"
+ },
+ "ProductTree": {
+  "FullProductName": [
+   {
+    "ProductID": "10853",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_1607:10.0.14393.9688:*:*:*:*:*:x64:*",
+    "Value": "Windows 10 Version 1607 for x64-based Systems"
+   },
+   {
+    "ProductID": "11569",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_1809:10.0.17763.9487:*:*:*:*:*:x64:*",
+    "Value": "Windows 10 Version 1809 for x64-based Systems"
+   },
+   {
+    "ProductID": "11930",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_21H2:10.0.19044.7846:*:*:*:*:*:arm64:*",
+    "Value": "Windows 10 Version 21H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "11931",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_21H2:10.0.19044.7846:*:*:*:*:*:x64:*",
+    "Value": "Windows 10 Version 21H2 for x64-based Systems"
+   },
+   {
+    "ProductID": "12097",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_22H2:10.0.19045.7846:*:*:*:*:*:x64:*",
+    "Value": "Windows 10 Version 22H2 for x64-based Systems"
+   },
+   {
+    "ProductID": "12098",
+    "CPE": "cpe:2.3:o:microsoft:windows_10_22H2:10.0.19045.7846:*:*:*:*:*:arm64:*",
+    "Value": "Windows 10 Version 22H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "12242",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_23H2:10.0.22631.7711:*:*:*:*:*:arm64:*",
+    "Value": "Windows 11 Version 23H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "12243",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_23H2:10.0.22631.7711:*:*:*:*:*:x64:*",
+    "Value": "Windows 11 Version 23H2 for x64-based Systems"
+   },
+   {
+    "ProductID": "12389",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_24H2:10.0.26100.9445:*:*:*:*:*:arm64:*",
+    "Value": "Windows 11 Version 24H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "12390",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_24H2:10.0.26100.9445:*:*:*:*:*:x64:*",
+    "Value": "Windows 11 Version 24H2 for x64-based Systems"
+   },
+   {
+    "ProductID": "20437",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_25H2:10.0.26200.9445:*:*:*:*:*:arm64:*",
+    "Value": "Windows 11 Version 25H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "20438",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_25H2:10.0.26200.9445:*:*:*:*:*:x64:*",
+    "Value": "Windows 11 Version 25H2 for x64-based Systems"
+   },
+   {
+    "ProductID": "20854",
+    "CPE": "cpe:2.3:o:microsoft:windows_11_26H1:10.0.28000.3501:*:*:*:*:*:arm64:*",
+    "Value": "Windows 11 Version 26H1 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "21945",
+    "CPE": "cpe:2.3:a:microsoft:windows_11_version_26h2_for_arm64-based_systems:*:*:*:*:*:*:*:*",
+    "Value": "Windows 11 Version 26H2 for ARM64-based Systems"
+   },
+   {
+    "ProductID": "21946",
+    "CPE": "cpe:2.3:a:microsoft:windows_11_version_26h2_for_x64-based_systems:*:*:*:*:*:*:*:*",
+    "Value": "Windows 11 Version 26H2 for x64-based Systems"
+   }
+  ]
+ },
+ "Vulnerability": [
+  {
+   "CVE": "CVE-2026-100223",
+   "Title": {
+    "Value": "Windows NTFS Elevation of Privilege Vulnerability"
+   },
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5131291"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131291",
+     "Supercedence": "5126868",
+     "ProductID": [
+      "10852",
+      "10853",
+      "10816",
+      "10855"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.14393.9688",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131085"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131085",
+     "Supercedence": "5126651",
+     "ProductID": [
+      "11568",
+      "11569",
+      "11571",
+      "11572"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.17763.9487",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131096"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131096",
+     "Supercedence": "5126657",
+     "ProductID": [
+      "11929",
+      "11930",
+      "11931"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19044.7846",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131096"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131096",
+     "Supercedence": "5126657",
+     "ProductID": [
+      "12099",
+      "12098",
+      "12097"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19045.7846",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131087"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131087",
+     "Supercedence": "5126653",
+     "ProductID": [
+      "12242",
+      "12243"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.22631.7711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26100.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26200.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "21945",
+      "21946"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26300.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132059"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132059",
+     "Supercedence": "5127646",
+     "ProductID": [
+      "20854",
+      "20853"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.28000.3501",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    }
+   ]
+  },
+  {
+   "CVE": "CVE-2026-102200",
+   "Title": {
+    "Value": "Windows NTFS Tampering Vulnerability"
+   },
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5131085"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131085",
+     "Supercedence": "5126651",
+     "ProductID": [
+      "11568",
+      "11569",
+      "11571",
+      "11572"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.17763.9487",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131096"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131096",
+     "Supercedence": "5126657",
+     "ProductID": [
+      "11929",
+      "11930",
+      "11931"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19044.7846",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131096"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131096",
+     "Supercedence": "5126657",
+     "ProductID": [
+      "12099",
+      "12098",
+      "12097"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19045.7846",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5131087"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131087",
+     "Supercedence": "5126653",
+     "ProductID": [
+      "12242",
+      "12243"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.22631.7711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26100.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26200.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132061"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132061",
+     "Supercedence": "5127648",
+     "ProductID": [
+      "21945",
+      "21946"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26300.9974",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132059"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132059",
+     "Supercedence": "5127646",
+     "ProductID": [
+      "20854",
+      "20853"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.28000.3501",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    }
+   ]
+  },
+  {
+   "CVE": "CVE-2026-102868",
+   "Title": {
+    "Value": "Windows Shell Information Disclosure Vulnerability"
+   },
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5131087"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5131087",
+     "Supercedence": "5126653",
+     "ProductID": [
+      "12242",
+      "12243"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.22631.7711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5124008"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5124008",
+     "Supercedence": "5121003",
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26100.9445",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5124008"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5124008",
+     "Supercedence": "5121003",
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26200.9445",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5132059"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5132059",
+     "Supercedence": "5127646",
+     "ProductID": [
+      "20854",
+      "20853"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.28000.3501",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    }
+   ]
+  },
+  {
+   "CVE": "CVE-2026-105020",
+   "Title": {
+    "Value": "Windows Advanced Rasterization Platform Elevation of Privilege Vulnerability"
+   },
+   "Remediations": [
+    {
+     "Description": {
+      "Value": "5126651"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5126651",
+     "Supercedence": "5122876",
+     "ProductID": [
+      "11568",
+      "11569",
+      "11571",
+      "11572"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.17763.9376",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5126657"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5126657",
+     "Supercedence": "5122878",
+     "ProductID": [
+      "11929",
+      "11930",
+      "11931"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19044.7807",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5126657"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5126657",
+     "Supercedence": "5122878",
+     "ProductID": [
+      "12099",
+      "12098",
+      "12097"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.19045.7807",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5126653"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5126653",
+     "Supercedence": "5122880",
+     "ProductID": [
+      "12242",
+      "12243"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.22631.7652",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5127648"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5127648",
+     "Supercedence": "5129195",
+     "ProductID": [
+      "12389",
+      "12390"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26100.9711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5127648"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5127648",
+     "Supercedence": "5129195",
+     "ProductID": [
+      "20437",
+      "20438"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26200.9711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5127648"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5127648",
+     "Supercedence": null,
+     "ProductID": [
+      "21945",
+      "21946"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.26300.9711",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    },
+    {
+     "Description": {
+      "Value": "5127646"
+     },
+     "URL": "https://catalog.update.microsoft.com/v7/site/Search.aspx?q=KB5127646",
+     "Supercedence": "5129194",
+     "ProductID": [
+      "20854",
+      "20853"
+     ],
+     "SubType": "Security Update",
+     "FixedBuild": "10.0.28000.3231",
+     "RestartRequired": {
+      "Value": "Yes"
+     }
+    }
+   ]
+  }
+ ]
+}
