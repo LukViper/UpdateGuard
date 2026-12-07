@@ -91,9 +91,38 @@ impl CommandRunner for SystemRunner {
         };
         Ok(CommandOutput {
             code: status.code(),
-            stdout: String::from_utf8_lossy(&out_reader.join().unwrap_or_default()).into_owned(),
-            stderr: String::from_utf8_lossy(&err_reader.join().unwrap_or_default()).into_owned(),
+            stdout: decode_process_output(&out_reader.join().unwrap_or_default()),
+            stderr: decode_process_output(&err_reader.join().unwrap_or_default()),
         })
+    }
+}
+
+/// Decodes process output. Prefers UTF-8; falls back to UTF-16LE/BE when a BOM is present
+/// (Windows PowerShell sometimes emits UTF-16 when stdout is redirected).
+fn decode_process_output(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        let u16s: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        return String::from_utf16_lossy(&u16s);
+    }
+    if bytes.starts_with(&[0xFE, 0xFF]) {
+        let u16s: Vec<u16> = bytes[2..].chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        return String::from_utf16_lossy(&u16s);
+    }
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_utf8_and_utf16_bom() {
+        assert_eq!(decode_process_output(b"hello"), "hello");
+        let mut le = vec![0xFF, 0xFE];
+        for u in "hi".encode_utf16() {
+            le.extend_from_slice(&u.to_le_bytes());
+        }
+        assert_eq!(decode_process_output(&le), "hi");
     }
 }
 

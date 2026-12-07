@@ -1,9 +1,13 @@
 //! Windows detection via a single read-only PowerShell/CIM query emitting JSON.
 //!
 //! The parser is platform-independent so it is unit-tested on any host.
+//! The live probe runs the script with `-EncodedCommand` (UTF-16LE base64) so
+//! Windows PowerShell 5.1 and PowerShell 7 both receive a stable, encoding-safe
+//! payload without a console window or a temp file.
 
 use std::time::Duration;
 
+use base64::Engine;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -11,12 +15,14 @@ use crate::cmd::{CommandError, CommandRunner};
 use crate::model::*;
 use crate::util::{clean, clean_opt, hex_id, nvidia_windows_to_public};
 
-const PS_TIMEOUT: Duration = Duration::from_secs(60);
+const PS_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Read-only CIM/registry queries. Dates are pre-formatted to avoid PowerShell 5.1's
 /// `/Date(...)/` serialisation. No serial numbers, user names or host names are selected.
+/// Output is forced to UTF-8 so Rust can decode the pipe reliably on Windows.
 pub const POWERSHELL_SCRIPT: &str = r#"
 $ErrorActionPreference = 'SilentlyContinue'
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $fmt = { param($d) if ($d) { ([datetime]$d).ToString('yyyy-MM-dd') } else { $null } }
 $cs = Get-CimInstance Win32_ComputerSystem | Select-Object Manufacturer, Model, SystemFamily, SystemSKUNumber
 $os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture
@@ -30,6 +36,17 @@ $drivers = @(Get-CimInstance Win32_PnPSignedDriver | Where-Object { $classes -co
 [pscustomobject]@{ computer = $cs; os = $os; cv = $cv; bios = $bios; board = $board; cpu = $cpu; video = $video; drivers = $drivers } | ConvertTo-Json -Depth 4 -Compress
 "#;
 
+/// UTF-16LE base64 payload for `powershell.exe -EncodedCommand`.
+pub fn encoded_powershell_command() -> String {
+    let wide: Vec<u8> = POWERSHELL_SCRIPT.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    base64::engine::general_purpose::STANDARD.encode(wide)
+}
+
+/// Full command line used for a given shell, matching `SystemRunner` / `MockRunner` keys.
+pub fn powershell_command_line(shell: &str) -> String {
+    format!("{shell} -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {}", encoded_powershell_command())
+}
+
 pub struct WindowsProbe<'a> {
     runner: &'a dyn CommandRunner,
 }
@@ -42,7 +59,8 @@ impl<'a> WindowsProbe<'a> {
     pub fn scan(&self) -> SystemProfile {
         let started = std::time::Instant::now();
         let mut w = Warnings::default();
-        let args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", POWERSHELL_SCRIPT];
+        let encoded = encoded_powershell_command();
+        let args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded.as_str()];
         let mut result = None;
         for shell in ["powershell.exe", "pwsh.exe"] {
             match self.runner.run(shell, &args, PS_TIMEOUT) {
@@ -137,7 +155,9 @@ fn date(v: &Value, key: &str) -> Option<String> {
 
 pub fn parse_windows_cim_json(json: &str, w: &mut Warnings) -> SystemProfile {
     let mut profile = empty_windows_profile();
-    let root: CimRoot = match serde_json::from_str(json.trim()) {
+    // PowerShell sometimes prefixes UTF-8 output with a BOM when redirected.
+    let trimmed = json.trim_start_matches('\u{feff}').trim();
+    let root: CimRoot = match serde_json::from_str(trimmed) {
         Ok(r) => r,
         Err(e) => {
             w.push("powershell", format!("could not parse CIM output: {e}"));

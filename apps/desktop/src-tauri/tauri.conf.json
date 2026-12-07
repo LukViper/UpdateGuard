@@ -42,7 +42,13 @@
       "rpm": { "depends": ["pciutils", "usbutils"] }
     },
     "windows": {
-      "webviewInstallMode": { "type": "downloadBootstrapper" }
+      "digestAlgorithm": "sha256",
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "startMenuFolder": "UpdateGuard"
+      }
     }
   }
 }

@@ -1,12 +1,31 @@
 use sysprobe::cmd::{CommandError, MockRunner};
 use sysprobe::model::{ComponentCategory, Warnings};
-use sysprobe::windows::{parse_windows_cim_json, WindowsProbe, POWERSHELL_SCRIPT};
+use sysprobe::windows::{parse_windows_cim_json, powershell_command_line, WindowsProbe};
 use sysprobe::{to_matching_profile, Platform};
 
 const FIXTURE: &str = include_str!("fixtures/windows_cim.json");
 
 fn ps_key(shell: &str) -> String {
-    format!("{shell} -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command {POWERSHELL_SCRIPT}")
+    powershell_command_line(shell)
+}
+
+#[test]
+fn strips_utf8_bom_before_parse() {
+    let mut bom = String::from('\u{feff}');
+    bom.push_str(FIXTURE);
+    let mut w = Warnings::default();
+    let p = parse_windows_cim_json(&bom, &mut w);
+    assert_eq!(p.os.display_version.as_deref(), Some("24H2"));
+    assert!(w.0.is_empty(), "{:?}", w.0);
+}
+
+#[test]
+fn encoded_command_is_stable_and_nonempty() {
+    let a = sysprobe::windows::encoded_powershell_command();
+    let b = sysprobe::windows::encoded_powershell_command();
+    assert_eq!(a, b);
+    assert!(a.len() > 100);
+    assert!(powershell_command_line("powershell.exe").contains(&a));
 }
 
 #[test]
@@ -84,7 +103,7 @@ fn missing_powershell_yields_warning_not_panic() {
 #[test]
 fn powershell_timeout_and_garbage_output_are_reported() {
     let runner = MockRunner::new()
-        .with_error(&ps_key("powershell.exe"), CommandError::Timeout("powershell.exe".into(), std::time::Duration::from_secs(60)))
+        .with_error(&ps_key("powershell.exe"), CommandError::Timeout("powershell.exe".into(), std::time::Duration::from_secs(90)))
         .with(&ps_key("pwsh.exe"), "not json");
     let p = WindowsProbe::new(&runner).scan();
     assert!(p.warnings.iter().any(|w| w.message.contains("timed out")));

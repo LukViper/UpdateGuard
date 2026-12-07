@@ -16,6 +16,7 @@ Supported platforms: **Windows 10/11** and **Linux** (Fedora and Ubuntu/Debian a
 - [Supported hardware and sources](#supported-hardware-and-sources)
 - [Repository layout](#repository-layout)
 - [Prerequisites](#prerequisites)
+- [Quick start on Windows](#quick-start-on-windows)
 - [Running the backend](#running-the-backend)
 - [Running the desktop app](#running-the-desktop-app)
 - [Building the desktop app](#building-the-desktop-app)
@@ -101,7 +102,8 @@ crates/ugclient/           Local store, API client, sync service
 apps/desktop/              React UI (src/) and Tauri shell (src-tauri/)
 backend/                   FastAPI service, migrations, tests
 docs/ARCHITECTURE.md       Design document
-scripts/                   Helper scripts for local WebKit dependencies
+scripts/                   Linux localdeps helpers + Windows PowerShell scripts
+.github/workflows/ci.yml   Ubuntu + Windows CI (tests and installers)
 ```
 
 ## Prerequisites
@@ -115,8 +117,41 @@ Common:
 ### Windows 10/11
 
 - **Microsoft C++ Build Tools** (Visual Studio Build Tools with the "Desktop development with C++" workload). Required by the Rust MSVC toolchain.
-- **WebView2 runtime**. It is already installed on current Windows 10/11. The installer bootstraps it if it is missing.
-- Use `py -3` (the Python launcher) in the commands below if `python` is not on your PATH.
+- **WebView2 runtime**. It is already installed on current Windows 10/11. The NSIS/MSI installer bootstraps it if it is missing.
+- **PowerShell 5.1+** (built into Windows) or PowerShell 7. Used only for read-only CIM queries.
+- Use `py -3` (the Python launcher) if `python` is not on your PATH.
+
+Check and optionally install tools:
+
+```powershell
+.\scripts\windows-setup.ps1
+.\scripts\windows-setup.ps1 -Install   # uses winget when available
+```
+
+## Quick start on Windows
+
+From a PowerShell prompt at the repository root:
+
+```powershell
+# 1. Prerequisites (once)
+.\scripts\windows-setup.ps1
+
+# 2. Dev mode: backend on :8000 + desktop app
+.\scripts\windows-dev.ps1
+```
+
+In the app:
+1. Click **Scan hardware** (runs locally; no admin rights).
+2. Open **Settings**, keep the backend URL as `http://127.0.0.1:8000`, turn on **Cloud analysis**, review the payload, confirm.
+3. Click **Sync now**.
+
+Build installers (NSIS current-user + MSI):
+
+```powershell
+.\scripts\windows-build.ps1
+```
+
+Installers are written under `target\release\bundle\nsis\` and `target\release\bundle\msi\`. The NSIS installer uses **current-user** mode and does not require administrator rights. WebView2 is downloaded during install if needed. Builds are unsigned, so SmartScreen may warn on first run.
 
 ### Fedora
 
@@ -154,6 +189,16 @@ python -m app.cli serve --host 127.0.0.1 --port 8000
 **Windows (PowerShell):**
 
 ```powershell
+# Preferred: starts backend + desktop together
+.\scripts\windows-dev.ps1
+
+# Or backend only:
+.\scripts\windows-dev.ps1 -BackendOnly
+```
+
+Manual equivalent:
+
+```powershell
 cd backend
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
@@ -168,13 +213,17 @@ Check that it is running:
 curl http://127.0.0.1:8000/health
 ```
 
+On Windows PowerShell: `Invoke-RestMethod http://127.0.0.1:8000/health`
+
 The API is served under `/api/v1`. Interactive documentation is at `http://127.0.0.1:8000/docs`.
 
 By default `serve` listens on `0.0.0.0`. Use `--host 127.0.0.1` for a local-only server.
 
 ## Running the desktop app
 
-In a new terminal:
+**Windows:** `.\scripts\windows-dev.ps1` (or `-DesktopOnly` if the backend is already up).
+
+**Linux / macOS** (new terminal):
 
 ```bash
 cd apps/desktop
@@ -193,7 +242,13 @@ To use the app with no backend at all, leave cloud analysis off. You still get t
 
 ## Building the desktop app
 
-Build an installer for the current platform:
+**Windows:**
+
+```powershell
+.\scripts\windows-build.ps1
+```
+
+**Linux / macOS:**
 
 ```bash
 cd apps/desktop
@@ -203,12 +258,12 @@ npm run tauri build
 
 Output is written under `target/release/bundle/`:
 
-- **Windows:** `msi/` and `nsis/` installers. The WebView2 bootstrapper is downloaded during install if it is missing.
+- **Windows:** `nsis/` (current-user, no admin) and `msi/` installers. WebView2 is bootstrapped during install if missing. Installers are unsigned.
 - **Linux:** `deb/`, `rpm/`, and `appimage/`. The `.deb` and `.rpm` packages depend on `pciutils` and `usbutils`.
 
 Build the Rust workspace on its own with `cargo build --workspace --release` from the repository root.
 
-> The packaging configuration is in place, but installers have not yet been produced and tested on every target. See [Status and known limitations](#status-and-known-limitations).
+CI builds Ubuntu and Windows installers on every push to `main`/`master` (see `.github/workflows/ci.yml`).
 
 ### Linux without root access
 
@@ -294,18 +349,18 @@ cargo run -p ug-sysprobe --bin sysprobe -- --matching          # only the profil
 ## Status and known limitations
 
 **Working and tested:**
-- Local scanning on Linux (fixture-tested) and Windows (fixture-tested).
+- Local scanning on Linux (fixture-tested and run on Fedora) and Windows (fixture-tested; probe uses EncodedCommand + UTF-8 output and compiles for `x86_64-pc-windows-msvc`).
 - Backend API, jobs, scheduler, discovery adapters, community collectors, NLP, risk engine, resolution tracking, and history: 107 tests pass and ruff is clean.
-- Desktop shell: local store, sync flow, cloud opt-in, notifications, and the React UI for all pages. The app has been run and rendered on Fedora.
-- Rust workspace tests pass.
+- Desktop shell: local store, sync flow, cloud opt-in, notifications (permission requested at startup), opener links including `ms-settings:windowsupdate`, and the React UI for all pages.
+- Windows packaging: NSIS current-user + MSI configured; PowerShell setup/dev/build scripts included; CI builds on `windows-latest`.
+- Rust workspace tests pass on Linux.
 
 **Not yet done or not verified:**
-- **Windows is not yet built or run end to end on a Windows machine.** The Windows probe is tested against recorded CIM output only.
-- Packaged installers (`.msi`, `.exe`, `.deb`, `.rpm`, AppImage) have not been produced and tested.
-- Each page of the native window has not been clicked through in an automated run. The app was verified through the desktop bridge and a screenshot.
+- End-to-end run on a physical Windows machine still needs a human install of the NSIS/MSI artifact from CI (or `.\scripts\windows-build.ps1`).
+- Installers are **unsigned**; Windows SmartScreen will warn until a code-signing certificate is added.
+- Microsoft release-health discovery needs Graph credentials (`UG_MSGRAPH_*`) and is untested without them; MSRC CVRF works without credentials.
 - PostgreSQL is supported by configuration but has not been verified with a live server. Tests use SQLite.
 - Community sources depend on third-party sites and their rate limits. Results can be partial.
-- Official-resolution tracking is only as current as the trackers it reads.
 - The scoring model is deterministic and documented but has not been calibrated against a labelled dataset.
 - V1 never installs anything. Automatic installation, driver removal, kernel upgrades, and BIOS changes are out of scope.
 

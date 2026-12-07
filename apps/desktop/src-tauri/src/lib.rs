@@ -93,6 +93,10 @@ pub fn run() {
             let store = Arc::new(Store::open(&dir.join("updateguard.db"))?);
             let svc = Arc::new(Service::new(store, env!("CARGO_PKG_VERSION")));
             app.manage(AppState { svc: svc.clone() });
+            // Windows toast notifications require an explicit permission grant.
+            if let Err(e) = app.notification().request_permission() {
+                log::warn!("notification permission request failed: {e}");
+            }
             let handle = app.handle().clone();
             std::thread::Builder::new().name("ug-background".into()).spawn(move || background_loop(handle, svc))?;
             log::info!("local data stored in {}", dir.display());
