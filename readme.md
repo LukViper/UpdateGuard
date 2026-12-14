@@ -17,6 +17,7 @@ Supported platforms: **Windows 10/11** and **Linux** (Fedora and Ubuntu/Debian a
 - [Repository layout](#repository-layout)
 - [Prerequisites](#prerequisites)
 - [Quick start on Windows](#quick-start-on-windows)
+- [Download website](#download-website)
 - [Running the backend](#running-the-backend)
 - [Running the desktop app](#running-the-desktop-app)
 - [Building the desktop app](#building-the-desktop-app)
@@ -101,9 +102,11 @@ crates/sysprobe/           Local hardware/OS/driver probe (+ sysprobe CLI)
 crates/ugclient/           Local store, API client, sync service
 apps/desktop/              React UI (src/) and Tauri shell (src-tauri/)
 backend/                   FastAPI service, migrations, tests
+website/                   Public download landing page (brand thumbnail + installers)
 docs/ARCHITECTURE.md       Design document
 scripts/                   Linux localdeps helpers + Windows PowerShell scripts
 .github/workflows/ci.yml   Ubuntu + Windows CI (tests and installers)
+render.yaml                Render static site for website/
 ```
 
 ## Prerequisites
@@ -363,6 +366,20 @@ cargo run -p ug-sysprobe --bin sysprobe -- --matching          # only the profil
 - Community sources depend on third-party sites and their rate limits. Results can be partial.
 - The scoring model is deterministic and documented but has not been calibrated against a labelled dataset.
 - V1 never installs anything. Automatic installation, driver removal, kernel upgrades, and BIOS changes are out of scope.
+
+## Download website
+
+The public landing page lives in [`website/`](website/). It uses the UpdateGuard brand thumbnail as a full-bleed hero and links to GitHub Releases for Windows (NSIS/MSI) and Linux (`.deb` / `.rpm` / AppImage).
+
+Preview locally:
+
+```bash
+cd website
+python3 -m http.server 4173
+# open http://127.0.0.1:4173
+```
+
+Deploy on Render with the included [`render.yaml`](render.yaml) (static site, publish path `website`). Until release assets are published, download buttons open the latest-release download URLs and will 404 until CI uploads matching filenames.
 
 ## Documentation
 

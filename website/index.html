@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UpdateGuard — System Update Advisor</title>
+    <meta
+      name="description"
+      content="UpdateGuard scans your hardware locally and tells you whether to install, postpone, or avoid each driver, kernel, firmware, and OS update. Advisory only. Free for Windows and Linux."
+    />
+    <meta property="og:title" content="UpdateGuard — System Update Advisor" />
+    <meta
+      property="og:description"
+      content="Know the risk before you update. Download UpdateGuard for Windows and Linux."
+    />
+    <meta property="og:image" content="assets/thumbnail.jpg" />
+    <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#070b14" />
+    <link rel="icon" type="image/png" href="assets/favicon.png" />
+    <link rel="apple-touch-icon" href="assets/mark.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sora:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#download">Skip to download</a>
+
+    <header class="top">
+      <a class="brand" href="#top" aria-label="UpdateGuard home">
+        <img src="assets/mark.png" width="36" height="36" alt="" />
+        <span>UpdateGuard</span>
+      </a>
+      <nav class="nav" aria-label="Primary">
+        <a href="#download">Download</a>
+        <a href="#how">How it works</a>
+        <a href="#privacy">Privacy</a>
+        <a class="nav-ghost" href="https://github.com/LukViper/UpdateGuard" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-plane" aria-hidden="true">
+          <img class="hero-thumb" src="assets/thumbnail.jpg" alt="" />
+          <div class="hero-veil"></div>
+        </div>
+        <div class="hero-copy">
+          <p class="eyebrow">System update advisor</p>
+          <h1 id="hero-title">Update<span>Guard</span></h1>
+          <p class="lede">
+            Know the risk before you update — drivers, kernels, firmware, and OS patches, scored for your machine.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" id="cta-primary" href="#download">Download for your OS</a>
+            <a class="btn btn-ghost" href="https://github.com/LukViper/UpdateGuard" rel="noopener noreferrer">View source</a>
+          </div>
+          <p class="fine">Advisory only. Never installs or modifies anything for you.</p>
+        </div>
+      </section>
+
+      <section class="section download" id="download" aria-labelledby="download-title">
+        <div class="section-head">
+          <h2 id="download-title">Download UpdateGuard</h2>
+          <p>Pick your platform. Installers are unsigned in v0.1 — Windows SmartScreen may ask you to confirm.</p>
+        </div>
+
+        <div class="platform-tabs" role="tablist" aria-label="Platform">
+          <button type="button" class="tab" role="tab" aria-selected="false" data-platform="windows" id="tab-windows">Windows</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-platform="linux" id="tab-linux">Linux</button>
+          <button type="button" class="tab" role="tab" aria-selected="false" data-platform="source" id="tab-source">Source</button>
+        </div>
+
+        <div class="panels">
+          <div class="panel" id="panel-windows" role="tabpanel" hidden>
+            <div class="dl-row">
+              <div>
+                <h3>Windows 10 / 11</h3>
+                <p>Current-user NSIS installer. No administrator rights required. WebView2 is bootstrapped if missing.</p>
+              </div>
+              <a class="btn btn-primary" data-asset="windows-nsis" href="https://github.com/LukViper/UpdateGuard/releases/latest">
+                Download NSIS (.exe)
+              </a>
+            </div>
+            <div class="dl-row">
+              <div>
+                <h3>MSI package</h3>
+                <p>For managed or enterprise installs that prefer Windows Installer.</p>
+              </div>
+              <a class="btn btn-ghost" data-asset="windows-msi" href="https://github.com/LukViper/UpdateGuard/releases/latest">
+                Download MSI
+              </a>
+            </div>
+            <p class="hint">
+              Or build locally:
+              <code>.\scripts\windows-setup.ps1</code>
+              then
+              <code>.\scripts\windows-build.ps1</code>
+            </p>
+          </div>
+
+          <div class="panel" id="panel-linux" role="tabpanel" hidden>
+            <div class="dl-row">
+              <div>
+                <h3>Debian / Ubuntu</h3>
+                <p>.deb package. Depends on <code>pciutils</code> and <code>usbutils</code>.</p>
+              </div>
+              <a class="btn btn-primary" data-asset="linux-deb" href="https://github.com/LukViper/UpdateGuard/releases/latest">
+                Download .deb
+              </a>
+            </div>
+            <div class="dl-row">
+              <div>
+                <h3>Fedora / RHEL</h3>
+                <p>.rpm package with the same hardware-scan dependencies.</p>
+              </div>
+              <a class="btn btn-ghost" data-asset="linux-rpm" href="https://github.com/LukViper/UpdateGuard/releases/latest">
+                Download .rpm
+              </a>
+            </div>
+            <div class="dl-row">
+              <div>
+                <h3>AppImage</h3>
+                <p>Portable binary for other distributions.</p>
+              </div>
+              <a class="btn btn-ghost" data-asset="linux-appimage" href="https://github.com/LukViper/UpdateGuard/releases/latest">
+                Download AppImage
+              </a>
+            </div>
+          </div>
+
+          <div class="panel" id="panel-source" role="tabpanel" hidden>
+            <div class="dl-row">
+              <div>
+                <h3>Build from source</h3>
+                <p>Rust workspace + React UI + optional FastAPI backend. Clone the repo and follow the README.</p>
+              </div>
+              <a class="btn btn-primary" href="https://github.com/LukViper/UpdateGuard" rel="noopener noreferrer">
+                Open repository
+              </a>
+            </div>
+            <p class="hint">
+              Releases page:
+              <a href="https://github.com/LukViper/UpdateGuard/releases" rel="noopener noreferrer">github.com/LukViper/UpdateGuard/releases</a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section how" id="how" aria-labelledby="how-title">
+        <div class="section-head">
+          <h2 id="how-title">How it works</h2>
+          <p>Three steps. Nothing is installed for you.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <span class="step-num">01</span>
+            <h3>Scan locally</h3>
+            <p>Read-only inventory of hardware, OS, drivers, and firmware. No admin privileges for ordinary scans.</p>
+          </li>
+          <li>
+            <span class="step-num">02</span>
+            <h3>Match community signal</h3>
+            <p>Optional cloud analysis finds official updates and related reports for your exact components.</p>
+          </li>
+          <li>
+            <span class="step-num">03</span>
+            <h3>Get a verdict</h3>
+            <p>Install, postpone, avoid, or insufficient data — with risk, confidence, and source links.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="section privacy" id="privacy" aria-labelledby="privacy-title">
+        <div class="section-head">
+          <h2 id="privacy-title">Privacy by default</h2>
+          <p>Cloud analysis is off until you turn it on. When enabled, only component IDs and versions are sent.</p>
+        </div>
+        <ul class="privacy-list">
+          <li>No personal files, usernames, or unrelated system data</li>
+          <li>Exact upload payload preview before you opt in</li>
+          <li>Device token hashed on the server; never logged in the network view</li>
+          <li>V1 never installs drivers, kernels, firmware, or Windows updates</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="foot-brand">
+        <img src="assets/mark.png" width="28" height="28" alt="" />
+        <div>
+          <strong>UpdateGuard</strong>
+          <span>System update advisor · v0.1</span>
+        </div>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/LukViper/UpdateGuard" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/LukViper/UpdateGuard/blob/master/readme.md" rel="noopener noreferrer">README</a>
+        <a href="https://github.com/LukViper/UpdateGuard/releases" rel="noopener noreferrer">Releases</a>
+      </div>
+    </footer>
+
+    <script src="site.js" defer></script>
+  </body>
+</html>
