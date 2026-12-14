@@ -53,10 +53,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test workspace
         run: cargo test --workspace
+        # linux_probe integration tests are cfg(linux)-only so Windows runners stay green.
 
   desktop-build:
     name: Desktop build (${{ matrix.os }})
     needs: [backend, rust]
+    if: always() && needs.backend.result == 'success' && needs.rust.result == 'success'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

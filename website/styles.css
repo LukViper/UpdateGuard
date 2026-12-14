@@ -348,6 +348,30 @@ code {
   font-size: 0.88rem;
 }
 
+.release-banner {
+  margin: 0 0 1.25rem;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid rgba(255, 154, 74, 0.35);
+  border-radius: var(--radius);
+  background: rgba(255, 154, 74, 0.08);
+  color: var(--ink-2);
+  font-size: 0.94rem;
+  max-width: 52rem;
+}
+
+.release-banner strong {
+  color: var(--ink);
+}
+
+.btn-disabled,
+a.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: none;
+  transform: none !important;
+}
+
 .steps {
   list-style: none;
   margin: 0;

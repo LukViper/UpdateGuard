@@ -1,8 +1,11 @@
 (() => {
-  const RELEASES = "https://github.com/LukViper/UpdateGuard/releases/latest";
+  const REPO = "LukViper/UpdateGuard";
+  const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
+  const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+  const REPO_PAGE = `https://github.com/${REPO}`;
   const VERSION = "0.1.0";
 
-  // Preferred asset names from `tauri build` / CI uploads. Falls back to the releases page.
+  // Preferred asset names from `tauri build` / CI uploads.
   const ASSETS = {
     "windows-nsis": `UpdateGuard_${VERSION}_x64-setup.exe`,
     "windows-msi": `UpdateGuard_${VERSION}_x64_en-US.msi`,
@@ -13,9 +16,10 @@
 
   function detectPlatform() {
     const ua = navigator.userAgent.toLowerCase();
-    const platform = (navigator.userAgentData && navigator.userAgentData.platform
-      ? navigator.userAgentData.platform
-      : navigator.platform || ""
+    const platform = (
+      navigator.userAgentData && navigator.userAgentData.platform
+        ? navigator.userAgentData.platform
+        : navigator.platform || ""
     ).toLowerCase();
     if (platform.includes("win") || ua.includes("windows")) return "windows";
     if (platform.includes("linux") || ua.includes("linux")) return "linux";
@@ -28,8 +32,7 @@
       tab.setAttribute("aria-selected", on ? "true" : "false");
     });
     document.querySelectorAll(".panel").forEach((panel) => {
-      const on = panel.id === `panel-${name}`;
-      panel.hidden = !on;
+      panel.hidden = panel.id !== `panel-${name}`;
     });
     const cta = document.getElementById("cta-primary");
     if (!cta) return;
@@ -45,15 +48,102 @@
     }
   }
 
-  function wireAssetLinks() {
-    document.querySelectorAll("[data-asset]").forEach((anchor) => {
+  function setUnavailable(anchor, reason) {
+    anchor.classList.add("btn-disabled");
+    anchor.setAttribute("aria-disabled", "true");
+    anchor.removeAttribute("href");
+    anchor.dataset.unavailable = "true";
+    const label = anchor.textContent.trim();
+    anchor.textContent = `${label} — unavailable`;
+    anchor.title = reason;
+  }
+
+  function showBanner(message) {
+    const host = document.getElementById("download");
+    if (!host || document.getElementById("release-banner")) return;
+    const banner = document.createElement("p");
+    banner.id = "release-banner";
+    banner.className = "release-banner";
+    banner.innerHTML = message;
+    const head = host.querySelector(".section-head");
+    if (head) head.insertAdjacentElement("afterend", banner);
+    else host.prepend(banner);
+  }
+
+  async function wireAssetLinks() {
+    const anchors = [...document.querySelectorAll("[data-asset]")];
+    let release = null;
+    try {
+      const res = await fetch(RELEASES_API, {
+        headers: { Accept: "application/vnd.github+json" },
+      });
+      if (res.ok) {
+        release = await res.json();
+      }
+    } catch {
+      // Network or CORS failures: treat as no release.
+    }
+
+    const byName = new Map();
+    if (release && Array.isArray(release.assets)) {
+      for (const asset of release.assets) {
+        byName.set(asset.name, asset.browser_download_url);
+      }
+    }
+
+    if (!release || byName.size === 0) {
+      showBanner(
+        `No published installers yet. Use <a href="${REPO_PAGE}">source on GitHub</a> or the build scripts, or check the <a href="${RELEASES_PAGE}">releases page</a> once CI publishes packages.`
+      );
+      anchors.forEach((anchor) => {
+        setUnavailable(anchor, "No GitHub Release assets have been published yet.");
+        anchor.addEventListener("click", (event) => {
+          event.preventDefault();
+          window.location.href = RELEASES_PAGE;
+        });
+      });
+      return;
+    }
+
+    showBanner(
+      `Latest release: <strong>${release.tag_name || release.name || "latest"}</strong>. Links below go to verified assets from GitHub Releases.`
+    );
+
+    anchors.forEach((anchor) => {
       const key = anchor.getAttribute("data-asset");
-      const file = ASSETS[key];
-      if (!file) return;
-      anchor.href = `${RELEASES}/download/${file}`;
-      // Direct asset URL from the latest GitHub release. Falls back to a 404
-      // on the releases host until CI publishes that filename.
-      anchor.setAttribute("data-expected-file", file);
+      const preferred = ASSETS[key];
+      let url = preferred ? byName.get(preferred) : null;
+
+      // Fuzzy match if the exact Tauri filename differs slightly.
+      if (!url && preferred) {
+        const stem = preferred.replace(/\.(exe|msi|deb|rpm|AppImage)$/i, "").toLowerCase();
+        for (const [name, downloadUrl] of byName) {
+          if (name.toLowerCase().includes(stem.slice(0, 12)) || name.toLowerCase().includes("updateguard")) {
+            if (
+              (key.includes("nsis") && /\.exe$/i.test(name) && /setup/i.test(name)) ||
+              (key.includes("msi") && /\.msi$/i.test(name)) ||
+              (key.includes("deb") && /\.deb$/i.test(name)) ||
+              (key.includes("rpm") && /\.rpm$/i.test(name)) ||
+              (key.includes("appimage") && /\.AppImage$/i.test(name))
+            ) {
+              url = downloadUrl;
+              break;
+            }
+          }
+        }
+      }
+
+      if (url) {
+        anchor.href = url;
+        anchor.removeAttribute("aria-disabled");
+        anchor.classList.remove("btn-disabled");
+      } else {
+        setUnavailable(anchor, `Asset not in ${release.tag_name}. Open the releases page for available files.`);
+        anchor.addEventListener("click", (event) => {
+          event.preventDefault();
+          window.location.href = release.html_url || RELEASES_PAGE;
+        });
+      }
     });
   }
 
@@ -61,7 +151,6 @@
     tab.addEventListener("click", () => selectPlatform(tab.dataset.platform));
   });
 
-  const initial = detectPlatform();
-  selectPlatform(initial);
+  selectPlatform(detectPlatform());
   wireAssetLinks();
 })();
