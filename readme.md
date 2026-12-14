@@ -379,7 +379,11 @@ python3 -m http.server 4173
 # open http://127.0.0.1:4173
 ```
 
-Deploy on Render with the included [`render.yaml`](render.yaml) (static site, publish path `website`). Until release assets are published, download buttons open the latest-release download URLs and will 404 until CI uploads matching filenames.
+**Live URLs**
+- Vercel: https://updateguard-site.vercel.app
+- Render: https://updateguard-site.onrender.com
+
+Both auto-deploy from `master` (`website/` root). Dashboard links: [Vercel project](https://vercel.com/luik-viper/updateguard-site) · [Render service](https://dashboard.render.com/static/srv-dcg322uc6qcc73b1ukjg). Until release assets are published, download buttons open the latest-release download URLs and will 404 until CI uploads matching filenames.
 
 ## Documentation
 
