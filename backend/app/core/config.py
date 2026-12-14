@@ -16,7 +16,13 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./updateguard.db"
     run_migrations_on_startup: bool = True
     log_level: str = "INFO"
-    cors_origins: list[str] = ["tauri://localhost", "http://tauri.localhost", "http://localhost:1420"]
+    cors_origins: list[str] = [
+        "tauri://localhost",
+        "http://tauri.localhost",
+        "http://localhost:1420",
+        "https://updateguard-site.vercel.app",
+        "https://updateguard-site.onrender.com",
+    ]
 
     # Salt for hashing community author identifiers (privacy). Set in production.
     author_hash_salt: str = "updateguard-dev-salt"

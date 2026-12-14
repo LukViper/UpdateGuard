@@ -16,3 +16,38 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+
+  - type: web
+    name: updateguard-backend
+    runtime: python
+    plan: free
+    region: oregon
+    branch: master
+    buildCommand: pip install ./backend
+    startCommand: cd backend && python -m app.cli serve --host 0.0.0.0
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: UG_LOG_LEVEL
+        value: INFO
+      - key: UG_RUN_MIGRATIONS_ON_STARTUP
+        value: "true"
+      - key: UG_SCHEDULER_ENABLED
+        value: "true"
+      - key: UG_NETWORK_ENABLED
+        value: "true"
+      - key: UG_AUTHOR_HASH_SALT
+        generateValue: true
+      - key: UG_DATABASE_URL
+        fromDatabase:
+          name: updateguard-db
+          property: connectionString
+      - key: UG_CORS_ORIGINS
+        value: '["tauri://localhost","http://tauri.localhost","http://localhost:1420","https://updateguard-site.vercel.app","https://updateguard-site.onrender.com"]'
+
+databases:
+  - name: updateguard-db
+    plan: free
+    postgresMajorVersion: "16"
