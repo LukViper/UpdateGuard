@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./updateguard.db"
     run_migrations_on_startup: bool = True
     log_level: str = "INFO"
+    # "production" disables OpenAPI docs by default and requires a non-default author salt.
+    env: str = "development"
+    expose_docs: bool | None = None
+    # Comma-separated proxies uvicorn may trust for X-Forwarded-* (use "*" only behind a known edge).
+    forwarded_allow_ips: str = "127.0.0.1"
     cors_origins: list[str] = [
         "tauri://localhost",
         "http://tauri.localhost",
@@ -34,6 +39,11 @@ class Settings(BaseSettings):
     http_user_agent: str = "UpdateGuard/0.1 (+https://github.com/updateguard; update risk research)"
     min_request_interval_seconds: float = 1.5
     network_enabled: bool = True
+
+    # Abuse controls (per sliding hour unless noted)
+    register_rate_limit_per_hour: int = 20
+    assess_rate_limit_per_hour: int = 60
+    max_active_jobs: int = 40
 
     # Collection / background jobs
     scheduler_enabled: bool = True
@@ -71,6 +81,23 @@ class Settings(BaseSettings):
     ]
 
 
+_DEV_SALT = "updateguard-dev-salt"
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def docs_enabled(settings: Settings) -> bool:
+    if settings.expose_docs is not None:
+        return settings.expose_docs
+    return settings.env.lower() != "production"
+
+
+def validate_settings(settings: Settings) -> None:
+    """Fail fast on insecure production configuration."""
+    if settings.env.lower() != "production":
+        return
+    if not settings.author_hash_salt or settings.author_hash_salt == _DEV_SALT:
+        raise RuntimeError("UG_AUTHOR_HASH_SALT must be set to a non-default value when UG_ENV=production")

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from app.core.urls import DEFAULT_FWUPD_INSTALL, trusted_fwupd_details_url
 from app.schemas.profile import MatchingProfile
 from app.services.discovery.base import UpdateCandidate
 from app.services.http import HttpClient
@@ -32,6 +33,7 @@ class LvfsFwupdAdapter:
             except ValueError:
                 released = None
             name = hint.device_name
+            # details_url is client-supplied; only fwupd.org hosts may enter the shared catalog.
             out.append(
                 UpdateCandidate(
                     source_key=self.key,
@@ -46,8 +48,8 @@ class LvfsFwupdAdapter:
                     release_notes=hint.summary,
                     supported_hardware=[name],
                     supported_os=["Linux (fwupd)"],
-                    official_url=hint.details_url or "https://fwupd.org/lvfs/search",
-                    install_url="https://fwupd.org/",
+                    official_url=trusted_fwupd_details_url(hint.details_url),
+                    install_url=DEFAULT_FWUPD_INSTALL,
                     verification="local_tool",
                     extra={"reported_by": hint.source},
                 )

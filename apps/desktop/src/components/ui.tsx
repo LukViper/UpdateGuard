@@ -238,13 +238,27 @@ export function statusTone(status: string): "install" | "postpone" | "avoid" | "
   return "unknown";
 }
 
+function isSafeExternalHref(href: string): boolean {
+  if (href === "ms-settings:windowsupdate") return true;
+  try {
+    const u = new URL(href);
+    if (u.username || u.password) return false;
+    if (u.protocol === "https:") return true;
+    if (u.protocol === "http:" && (u.hostname === "localhost" || u.hostname === "127.0.0.1")) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** Opens a link in the system browser via the desktop shell. */
 export function ExtLink({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return (
     <a
-      href={href}
+      href={isSafeExternalHref(href) ? href : undefined}
       onClick={(e) => {
         e.preventDefault();
+        if (!isSafeExternalHref(href)) return;
         void api.open(href);
       }}
       className={cx("text-accent inline-flex items-center gap-1 hover:underline", className)}

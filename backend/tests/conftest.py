@@ -66,6 +66,15 @@ class Router:
         return httpx.MockTransport(self)
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    from app.core.rate_limit import limiter
+
+    limiter.clear()
+    yield
+    limiter.clear()
+
+
 @pytest.fixture
 def settings() -> Settings:
     return Settings(
@@ -74,6 +83,11 @@ def settings() -> Settings:
         author_hash_salt="test-salt",
         scheduler_enabled=False,
         run_migrations_on_startup=False,
+        register_rate_limit_per_hour=10_000,
+        assess_rate_limit_per_hour=10_000,
+        max_active_jobs=1_000,
+        expose_docs=True,
+        env="test",
         rss_feeds=["https://news.example.test/feed"],
         llm_base_url=None,
         llm_model=None,

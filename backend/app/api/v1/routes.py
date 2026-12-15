@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import current_device, jobs, owned_device, require_admin
+from app.api.deps import current_device, jobs, owned_device, rate_limit_assess, rate_limit_register, require_admin
 from app.db.models import (
     CollectorRun,
     CommunityReport,
@@ -38,7 +38,7 @@ from app.schemas.api import (
 from app.schemas.profile import MatchingProfile
 from app.services.devices import register_device, store_profile
 from app.services.discovery.manual import manual_checks
-from app.services.jobs import JobManager
+from app.services.jobs import JobCapacityError, JobManager
 from app.services.notifications import preferences
 from app.services.resolution import apply_status
 
@@ -149,7 +149,11 @@ def _report_dict(r: CommunityReport, s: ReportSource) -> dict:
 
 
 @router.post("/devices", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED, tags=["devices"])
-def create_device(body: RegisterRequest, db: Session = Depends(get_db)):
+def create_device(
+    body: RegisterRequest,
+    db: Session = Depends(get_db),
+    _: None = Depends(rate_limit_register),
+):
     device, token = register_device(db, body.platform, body.app_version)
     if body.profile is not None:
         store_profile(db, device, body.profile)
@@ -191,10 +195,17 @@ def delete_device(device: Device = Depends(owned_device), db: Session = Depends(
 
 
 @router.post("/devices/{device_id}/assess", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED, tags=["assessment"])
-def start_assessment(force: bool = False, device: Device = Depends(owned_device), jm: JobManager = Depends(jobs)):
+def start_assessment(
+    force: bool = False,
+    device: Device = Depends(rate_limit_assess),
+    jm: JobManager = Depends(jobs),
+):
     if not device.matching_profile:
         raise HTTPException(status.HTTP_409_CONFLICT, "upload a profile before requesting an assessment")
-    return jm.submit_assessment(device.id, force=force).public()
+    try:
+        return jm.submit_assessment(device.id, force=force).public()
+    except JobCapacityError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc)) from exc
 
 
 @router.get("/jobs/{job_id}", response_model=JobOut, tags=["assessment"])

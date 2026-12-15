@@ -58,16 +58,23 @@
     anchor.title = reason;
   }
 
-  function showBanner(message) {
+  function showBanner(build) {
     const host = document.getElementById("download");
     if (!host || document.getElementById("release-banner")) return;
     const banner = document.createElement("p");
     banner.id = "release-banner";
     banner.className = "release-banner";
-    banner.innerHTML = message;
+    build(banner);
     const head = host.querySelector(".section-head");
     if (head) head.insertAdjacentElement("afterend", banner);
     else host.prepend(banner);
+  }
+
+  function appendLink(parent, href, label) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.textContent = label;
+    parent.appendChild(a);
   }
 
   async function wireAssetLinks() {
@@ -92,9 +99,13 @@
     }
 
     if (!release || byName.size === 0) {
-      showBanner(
-        `No published installers yet. Use <a href="${REPO_PAGE}">source on GitHub</a> or the build scripts, or check the <a href="${RELEASES_PAGE}">releases page</a> once CI publishes packages.`
-      );
+      showBanner((banner) => {
+        banner.append("No published installers yet. Use ");
+        appendLink(banner, REPO_PAGE, "source on GitHub");
+        banner.append(" or the build scripts, or check the ");
+        appendLink(banner, RELEASES_PAGE, "releases page");
+        banner.append(" once CI publishes packages.");
+      });
       anchors.forEach((anchor) => {
         setUnavailable(anchor, "No GitHub Release assets have been published yet.");
         anchor.addEventListener("click", (event) => {
@@ -105,9 +116,13 @@
       return;
     }
 
-    showBanner(
-      `Latest release: <strong>${release.tag_name || release.name || "latest"}</strong>. Links below go to verified assets from GitHub Releases.`
-    );
+    showBanner((banner) => {
+      banner.append("Latest release: ");
+      const strong = document.createElement("strong");
+      strong.textContent = release.tag_name || release.name || "latest";
+      banner.appendChild(strong);
+      banner.append(". Links below go to verified assets from GitHub Releases.");
+    });
 
     anchors.forEach((anchor) => {
       const key = anchor.getAttribute("data-asset");

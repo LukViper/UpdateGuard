@@ -13,8 +13,17 @@ from sqlalchemy import select
 def _serve(args) -> int:
     import uvicorn
 
+    from app.core.config import get_settings
+
+    settings = get_settings()
     port = int(args.port or os.environ.get("PORT", "8000"))
-    uvicorn.run("app.main:app", host=args.host, port=port, proxy_headers=True, forwarded_allow_ips="*")
+    uvicorn.run(
+        "app.main:app",
+        host=args.host,
+        port=port,
+        proxy_headers=True,
+        forwarded_allow_ips=settings.forwarded_allow_ips,
+    )
     return 0
 
 

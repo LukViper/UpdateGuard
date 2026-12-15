@@ -141,14 +141,62 @@ pub async fn forget_device(state: State<'_, AppState>, local_only: Option<bool>)
     blocking(&state.svc, move |s| s.forget_device(local_only)).await
 }
 
-/// Opens vendor pages and release notes in the system browser. Only web links and the
-/// Windows Update settings page are allowed; nothing is downloaded or executed.
+/// Returns true for https URLs (no credentials), localhost http, or Windows Update settings.
+pub(crate) fn is_allowed_external_url(url: &str) -> bool {
+    if url == "ms-settings:windowsupdate" {
+        return true;
+    }
+    if url.len() > 2000 {
+        return false;
+    }
+    let Ok(parsed) = url::Url::parse(url) else {
+        return false;
+    };
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return false;
+    }
+    match parsed.scheme() {
+        "https" => parsed.host_str().is_some(),
+        "http" => matches!(parsed.host_str(), Some("localhost" | "127.0.0.1")),
+        _ => false,
+    }
+}
+
+/// Opens vendor pages and release notes in the system browser. Only https links (plus
+/// localhost http for local docs) and the Windows Update settings page are allowed.
 #[tauri::command]
 pub async fn open_external(app: AppHandle, url: String) -> CmdResult<()> {
-    let ok = url == "ms-settings:windowsupdate"
-        || url::Url::parse(&url).map(|u| matches!(u.scheme(), "https" | "http")).unwrap_or(false);
-    if !ok {
-        return Err(ErrorPayload { code: "invalid", message: "only web links can be opened".into() });
+    if !is_allowed_external_url(&url) {
+        return Err(ErrorPayload {
+            code: "invalid",
+            message: "only https links (or Windows Update settings) can be opened".into(),
+        });
     }
-    app.opener().open_url(url, None::<&str>).map_err(|e| ErrorPayload { code: "internal", message: e.to_string() })
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| ErrorPayload {
+            code: "internal",
+            message: e.to_string(),
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_allowed_external_url;
+
+    #[test]
+    fn allows_https_and_ms_settings() {
+        assert!(is_allowed_external_url("https://fwupd.org/lvfs/search"));
+        assert!(is_allowed_external_url("ms-settings:windowsupdate"));
+        assert!(is_allowed_external_url("http://localhost:8000/docs"));
+    }
+
+    #[test]
+    fn rejects_phishing_schemes_and_credentials() {
+        assert!(!is_allowed_external_url("javascript:alert(1)"));
+        assert!(!is_allowed_external_url("data:text/html,hi"));
+        assert!(!is_allowed_external_url("file:///etc/passwd"));
+        assert!(!is_allowed_external_url("http://evil.example/phish"));
+        assert!(!is_allowed_external_url("https://user:pass@evil.example/"));
+    }
 }

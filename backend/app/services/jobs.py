@@ -21,6 +21,10 @@ from app.db.session import session_scope
 log = logging.getLogger(__name__)
 
 
+class JobCapacityError(RuntimeError):
+    """Raised when the process-wide active job budget is exhausted."""
+
+
 @dataclass
 class Job:
     id: str
@@ -41,7 +45,7 @@ class Job:
 
 
 class JobManager:
-    def __init__(self, pipeline_factory, workers: int = 2, history: int = 500):
+    def __init__(self, pipeline_factory, workers: int = 2, history: int = 500, max_active: int = 40):
         self._pipeline_factory = pipeline_factory
         self._pipeline = None
         self._executor = ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="ug-job")
@@ -50,6 +54,7 @@ class JobManager:
         self._lock = threading.Lock()
         self._run_lock = threading.Lock()
         self._history = history
+        self._max_active = max(1, max_active)
 
     @property
     def pipeline(self):
@@ -66,6 +71,9 @@ class JobManager:
             active = self._active_by_device.get(device_id)
             if active and self._jobs[active].status in ("queued", "running"):
                 return self._jobs[active]
+            busy = sum(1 for j in self._jobs.values() if j.status in ("queued", "running"))
+            if busy >= self._max_active:
+                raise JobCapacityError("too many assessments in progress; try again shortly")
             job = Job(id=str(uuid.uuid4()), kind="assess", device_id=device_id)
             self._jobs[job.id] = job
             self._active_by_device[device_id] = job.id

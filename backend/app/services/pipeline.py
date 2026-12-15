@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.urls import sanitize_release_url
 from app.db.models import (
     AssessmentEvidence,
     CollectorRun,
@@ -212,8 +213,8 @@ class Pipeline:
             rel.fixed_references = cand.fixed_references or None
             rel.supported_hardware = cand.supported_hardware or None
             rel.supported_os = cand.supported_os or None
-            rel.official_url = cand.official_url
-            rel.install_url = cand.install_url
+            rel.official_url = sanitize_release_url(cand.official_url)
+            rel.install_url = sanitize_release_url(cand.install_url)
             rel.verification = cand.verification
             rel.extra = cand.extra or None
             rel.last_verified_at = utcnow()

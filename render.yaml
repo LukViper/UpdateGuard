@@ -16,6 +16,12 @@ services:
       - path: /*
         name: Referrer-Policy
         value: strict-origin-when-cross-origin
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.github.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: Permissions-Policy
+        value: "camera=(), microphone=(), geolocation=()"
 
   - type: web
     name: updateguard-backend
@@ -30,8 +36,14 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: "3.12"
+      - key: UG_ENV
+        value: production
       - key: UG_LOG_LEVEL
         value: INFO
+      - key: UG_EXPOSE_DOCS
+        value: "false"
+      - key: UG_FORWARDED_ALLOW_IPS
+        value: "*"
       - key: UG_RUN_MIGRATIONS_ON_STARTUP
         value: "true"
       - key: UG_SCHEDULER_ENABLED
@@ -40,6 +52,12 @@ services:
         value: "true"
       - key: UG_JOB_WORKERS
         value: "1"
+      - key: UG_REGISTER_RATE_LIMIT_PER_HOUR
+        value: "20"
+      - key: UG_ASSESS_RATE_LIMIT_PER_HOUR
+        value: "60"
+      - key: UG_MAX_ACTIVE_JOBS
+        value: "40"
       - key: UG_AUTHOR_HASH_SALT
         generateValue: true
       # Free Postgres is already used by another service in this workspace.
