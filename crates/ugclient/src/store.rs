@@ -56,7 +56,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            backend_url: "http://127.0.0.1:8000".into(),
+            backend_url: "https://updateguard-backend.onrender.com".into(),
             cloud_sync: false,
             auto_sync: true,
             sync_interval_minutes: 360,

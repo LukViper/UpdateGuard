@@ -380,10 +380,17 @@ python3 -m http.server 4173
 ```
 
 **Live URLs**
-- Vercel: https://updateguard-site.vercel.app
-- Render: https://updateguard-site.onrender.com
+- Website (Vercel): https://updateguard-site.vercel.app
+- Website (Render): https://updateguard-site.onrender.com
+- Backend API (Render): https://updateguard-backend.onrender.com
+  - Health: https://updateguard-backend.onrender.com/health
+  - Docs: https://updateguard-backend.onrender.com/docs
 
-Both auto-deploy from `master` (`website/` root). Dashboard links: [Vercel project](https://vercel.com/luik-viper/updateguard-site) · [Render service](https://dashboard.render.com/static/srv-dcg322uc6qcc73b1ukjg). Until release assets are published, download buttons open the latest-release download URLs and will 404 until CI uploads matching filenames.
+In the desktop app, open **Settings**, set the backend URL to `https://updateguard-backend.onrender.com`, enable cloud analysis, then sync.
+
+Dashboards: [Vercel site](https://vercel.com/luik-viper/updateguard-site) · [Render site](https://dashboard.render.com/static/srv-dcg322uc6qcc73b1ukjg) · [Render backend](https://dashboard.render.com/web/srv-dcg7hjks728c73c21vm0).
+
+The free backend uses SQLite on an ephemeral disk (data can reset after sleep/redeploy). Free Postgres is already used by another service in this Render workspace; attach a dedicated database when available. Free web services also spin down after ~15 minutes of inactivity, so the first request after idle can be slow.
 
 ## Documentation
 

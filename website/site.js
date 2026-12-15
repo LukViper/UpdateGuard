@@ -3,7 +3,7 @@
   const RELEASES_API = `https://api.github.com/repos/${REPO}/releases/latest`;
   const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
   const REPO_PAGE = `https://github.com/${REPO}`;
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
 
   // Preferred asset names from `tauri build` / CI uploads.
   const ASSETS = {

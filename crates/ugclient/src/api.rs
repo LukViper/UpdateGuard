@@ -32,8 +32,9 @@ impl ApiClient {
         }
         let http = Client::builder()
             .user_agent(USER_AGENT)
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(60))
+            // Free-tier hosts (e.g. Render) can take ~30–60s to wake after idle.
+            .connect_timeout(Duration::from_secs(60))
+            .timeout(Duration::from_secs(120))
             .build()
             .map_err(|e| Error::Network(e.to_string()))?;
         Ok(ApiClient { base, token, http, store })

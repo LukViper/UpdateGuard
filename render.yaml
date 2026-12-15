@@ -38,16 +38,14 @@ services:
         value: "true"
       - key: UG_NETWORK_ENABLED
         value: "true"
+      - key: UG_JOB_WORKERS
+        value: "1"
       - key: UG_AUTHOR_HASH_SALT
         generateValue: true
+      # Free Postgres is already used by another service in this workspace.
+      # SQLite is ephemeral on Render (lost on restart/spin-down). Swap to
+      # fromDatabase once a dedicated Postgres instance is available.
       - key: UG_DATABASE_URL
-        fromDatabase:
-          name: updateguard-db
-          property: connectionString
+        value: sqlite:///./updateguard.db
       - key: UG_CORS_ORIGINS
         value: '["tauri://localhost","http://tauri.localhost","http://localhost:1420","https://updateguard-site.vercel.app","https://updateguard-site.onrender.com"]'
-
-databases:
-  - name: updateguard-db
-    plan: free
-    postgresMajorVersion: "16"

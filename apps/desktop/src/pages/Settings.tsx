@@ -116,11 +116,26 @@ function CloudSettings({ settings }: { settings: Settings }) {
         <label className="text-sm font-medium" htmlFor="backend-url">
           Analysis service URL
         </label>
-        <p className="text-ink-3 mt-0.5 text-xs">HTTPS is required except for a service running on this computer. Changing it registers this device anew on the other service.</p>
-        <div className="mt-2 flex gap-2">
-          <input id="backend-url" value={url} onChange={(e) => setUrl(e.target.value)} className="border-line bg-surface focus:border-accent h-9 flex-1 rounded-md border px-3 font-mono text-sm outline-none" spellCheck={false} />
+        <p className="text-ink-3 mt-0.5 text-xs">
+          Use the hosted service <span className="font-mono">https://updateguard-backend.onrender.com</span>, or a local
+          <span className="font-mono"> http://127.0.0.1:8000</span> while developing. HTTPS is required except for localhost.
+          Changing the URL registers this device anew on the other service.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <input id="backend-url" value={url} onChange={(e) => setUrl(e.target.value)} className="border-line bg-surface focus:border-accent h-9 min-w-[16rem] flex-1 rounded-md border px-3 font-mono text-sm outline-none" spellCheck={false} />
           <Button type="submit" disabled={url.trim() === settings.backend_url}>
             Save
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={url.trim() === "https://updateguard-backend.onrender.com"}
+            onClick={() => {
+              setUrl("https://updateguard-backend.onrender.com");
+              void save({ backend_url: "https://updateguard-backend.onrender.com" });
+            }}
+          >
+            Use hosted service
           </Button>
         </div>
       </form>
