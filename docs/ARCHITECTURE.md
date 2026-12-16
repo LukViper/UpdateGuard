@@ -98,38 +98,36 @@ built and tested without any GUI toolkit.
 9. **Notifications** are generated from history transitions and new releases, filtered by
    the device's `NotificationPreference`, and delivered to the desktop on sync.
 
-## 3. Scoring model (deterministic, configurable)
+## 3. Scoring model (deterministic, configurable, heuristic)
 
-Weights live in `backend/app/services/risk/config.py` and can be overridden with
+Three **independent** dimensions (see `docs/RISK_SCORING.md`, `CONFIDENCE_SCORING.md`,
+`SECURITY_URGENCY.md`). Scoring version `2026.3.16`. Weights in
+`backend/app/services/risk/config.py`; override risk weights with
 `UG_RISK_WEIGHTS='{"community_impact":0.25,...}'`.
 
-**Risk (0–100)** = 0.25·community_impact + 0.30·issue_severity +
-0.30·device_compatibility + 0.15·freshness_resolution
+**Technical risk (0–100)** = weighted community_impact + issue_severity +
+device_compatibility + freshness_resolution, with weak hardware matches down-scaled.
+Empty failure evidence yields score 0 but `risk_level=unknown` when coverage/observation
+is incomplete — never presented as “proven safe.”
 
-* *community_impact* — saturating function of *effective independent reports*
-  (each independent reporter weighted by source reliability × compatibility weight).
-* *issue_severity* — compatibility-weighted severity of the worst applicable issues
-  (critical 100, high 75, medium 45, low 20).
-* *device_compatibility* — strongest compatibility weight among issues (exact 1.0,
-  family 0.7, os/kernel-specific 0.55, similar 0.4, unknown 0.25, n/a 0).
-* *freshness_resolution* — unresolved + recent = high; confirmed fixed at or below the
-  target version = 0; partially fixed / under investigation in between.
+**Confidence (0–100)** from independent reports, source reliability, hardware/version
+match, reproducibility, official confirmation, freshness, and source coverage. Silence
+is capped by observation window × community breadth.
 
-**Confidence (0–100)** is computed independently from: number of independent reports,
-source reliability, hardware match quality, version match quality, reproducibility,
-official confirmation, and evidence freshness. When *no* issues are found, confidence
-comes from the **observation window** (days since release) × **source coverage**
-(fraction of applicable collectors that actually succeeded). A release published
-yesterday with no reports therefore yields `INSUFFICIENT_DATA`, never `INSTALL`.
+**Security urgency (0–100)** from vulnerability severity, exploit status, applicability,
+exposure, and update relevance — independent of install risk.
 
-**Recommendation rules**
+**Recommendation rules** (see `docs/RECOMMENDATION_POLICY.md`)
 
 | Condition | Result |
 |---|---|
-| confidence < 35 | `INSUFFICIENT_DATA` |
-| risk ≥ 75, confidence ≥ 60, compatibility ∈ {exact_device, exact_component, hardware_family} | `AVOID` |
-| risk < 25 and confidence ≥ 55 | `INSTALL` |
-| anything else | `POSTPONE` |
+| Insufficient / unavailable / stale evidence, or confidence &lt; 35 | `CONDITIONAL` |
+| Avoid-qualifying severe issue + confidence ≥ 60 | `AVOID` |
+| Low observed risk + confidence ≥ 55 + adequate coverage/observation | `INSTALL` |
+| Serious plausible issues without AVOID qualification | `POSTPONE` |
+| Mixed / incomplete otherwise | `CONDITIONAL` |
+
+Historical assessments may still show `INSUFFICIENT_DATA`; new assessments emit `CONDITIONAL`.
 
 ## 4. Resolution tracking
 

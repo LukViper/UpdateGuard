@@ -50,13 +50,18 @@ router = APIRouter(prefix="/api/v1")
 def _assessment_summary(a: RiskAssessment | None) -> dict | None:
     if a is None:
         return None
+    expl = a.explanation or {}
     return {
         "id": a.id,
         "risk_score": a.risk_score,
         "confidence_score": a.confidence_score,
+        "security_urgency_score": getattr(a, "security_urgency_score", None) or expl.get("security_urgency_score") or 0.0,
         "risk_level": a.risk_level,
+        "confidence_level": expl.get("confidence_level"),
+        "security_urgency_level": getattr(a, "security_urgency_level", None) or expl.get("security_urgency_level"),
+        "evidence_state": getattr(a, "evidence_state", None) or expl.get("evidence_state"),
         "recommendation": a.recommendation,
-        "summary": (a.explanation or {}).get("summary", ""),
+        "summary": expl.get("summary", ""),
         "created_at": a.created_at,
     }
 
@@ -223,7 +228,7 @@ def get_job(job_id: str, device: Device = Depends(current_device), jm: JobManage
 def list_updates(
     status_filter: str = Query("pending", alias="status", pattern="^(pending|installed|superseded|all)$"),
     q: str | None = Query(None, max_length=100),
-    recommendation: str | None = Query(None, pattern="^(INSTALL|POSTPONE|AVOID|INSUFFICIENT_DATA)$"),
+    recommendation: str | None = Query(None, pattern="^(INSTALL|CONDITIONAL|POSTPONE|AVOID|INSUFFICIENT_DATA)$"),
     device: Device = Depends(owned_device),
     db: Session = Depends(get_db),
 ):
@@ -293,9 +298,11 @@ def get_update(du_id: int, device: Device = Depends(owned_device), db: Session =
             **_assessment_summary(current),
             "risk_factors": current.risk_factors,
             "confidence_factors": current.confidence_factors,
+            "security_urgency_factors": getattr(current, "security_urgency_factors", None) or (current.explanation or {}).get("why_urgency"),
             "weights": current.weights,
             "explanation": current.explanation,
             "coverage": current.coverage,
+            "recommendation_detail": (current.explanation or {}).get("recommendation_detail"),
         },
         "compatibility": compat_out,
         "history": [
@@ -304,10 +311,12 @@ def get_update(du_id: int, device: Device = Depends(owned_device), db: Session =
                 "created_at": h.created_at,
                 "risk_score": h.risk_score,
                 "confidence_score": h.confidence_score,
+                "security_urgency_score": getattr(h, "security_urgency_score", None) or 0.0,
                 "risk_level": h.risk_level,
                 "recommendation": h.recommendation,
                 "previous_risk_score": h.previous_risk_score,
                 "previous_recommendation": h.previous_recommendation,
+                "previous_security_urgency_score": getattr(h, "previous_security_urgency_score", None),
                 "reasons": h.change_reasons,
             }
             for h in history

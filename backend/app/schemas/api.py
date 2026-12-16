@@ -7,8 +7,20 @@ from pydantic import BaseModel, Field
 
 from app.schemas.profile import MatchingProfile
 
-Recommendation = Literal["INSTALL", "POSTPONE", "AVOID", "INSUFFICIENT_DATA"]
+# CONDITIONAL is the current incomplete/conditional decision. INSUFFICIENT_DATA remains
+# accepted for filters and historical assessments created before scoring model 2026.3.16.
+Recommendation = Literal["INSTALL", "CONDITIONAL", "POSTPONE", "AVOID", "INSUFFICIENT_DATA"]
 ResolutionStatus = Literal["confirmed_fixed", "unresolved", "partially_fixed", "unknown", "under_investigation"]
+RiskLevel = Literal["low", "moderate", "high", "critical", "unknown"]
+EvidenceState = Literal[
+    "confirmed_problem",
+    "confirmed_compatibility",
+    "no_known_problems",
+    "no_problems_reported_by_available_sources",
+    "insufficient_evidence",
+    "sources_unavailable",
+    "stale_evidence_only",
+]
 
 
 class RegisterRequest(BaseModel):
@@ -44,7 +56,11 @@ class AssessmentSummary(BaseModel):
     id: int
     risk_score: float
     confidence_score: float
+    security_urgency_score: float = 0.0
     risk_level: str
+    confidence_level: str | None = None
+    security_urgency_level: str | None = None
+    evidence_state: str | None = None
     recommendation: Recommendation
     summary: str
     created_at: datetime

@@ -89,7 +89,7 @@ def test_full_flow(client, router):
     assert kernel["target_version"] == "7.3.5-200.fc44" and kernel["current_version"] == "7.3.3-200.fc44"
     for u in updates["items"]:
         a = u["assessment"]
-        assert a and a["recommendation"] in ("INSTALL", "POSTPONE", "AVOID", "INSUFFICIENT_DATA")
+        assert a and a["recommendation"] in ("INSTALL", "CONDITIONAL", "POSTPONE", "AVOID", "INSUFFICIENT_DATA")
         assert 0 <= a["risk_score"] <= 100 and 0 <= a["confidence_score"] <= 100
 
     detail = client.get(f"{base}/updates/{kernel['id']}", headers=h).json()

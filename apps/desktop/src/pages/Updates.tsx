@@ -120,8 +120,8 @@ export default function Updates() {
                         <td className="px-3 py-3">
                           <RecBadge rec={u.assessment?.recommendation} />
                         </td>
-                        <td className="px-3 py-3">{u.assessment ? <MiniScore value={u.assessment.risk_score} kind="risk" /> : "—"}</td>
-                        <td className="px-3 py-3">{u.assessment ? <MiniScore value={u.assessment.confidence_score} kind="confidence" /> : "—"}</td>
+                        <td className="px-3 py-3">{u.assessment ? <MiniScore value={u.assessment.risk_score} kind="risk" level={u.assessment.risk_level} /> : "—"}</td>
+                        <td className="px-3 py-3">{u.assessment ? <MiniScore value={u.assessment.confidence_score} kind="confidence" level={u.assessment.confidence_level} /> : "—"}</td>
                         <td className="text-ink-2 px-3 py-3 text-xs whitespace-nowrap">{date(u.release_date)}</td>
                         <td className="px-5 py-3">
                           <Tag tone={u.verification === "unavailable" ? "unknown" : "neutral"}>{VERIFICATION_LABEL[u.verification] ?? u.verification}</Tag>

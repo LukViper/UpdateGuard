@@ -1,5 +1,13 @@
-export type Recommendation = "INSTALL" | "POSTPONE" | "AVOID" | "INSUFFICIENT_DATA";
-export type RiskLevel = "low" | "moderate" | "high" | "critical";
+export type Recommendation = "INSTALL" | "CONDITIONAL" | "POSTPONE" | "AVOID" | "INSUFFICIENT_DATA";
+export type RiskLevel = "low" | "moderate" | "high" | "critical" | "unknown";
+export type EvidenceState =
+  | "confirmed_problem"
+  | "confirmed_compatibility"
+  | "no_known_problems"
+  | "no_problems_reported_by_available_sources"
+  | "insufficient_evidence"
+  | "sources_unavailable"
+  | "stale_evidence_only";
 
 export interface AppStatus {
   cloud_sync: boolean;
@@ -151,7 +159,11 @@ export interface AssessmentSummary {
   id: number;
   risk_score: number;
   confidence_score: number;
+  security_urgency_score?: number;
   risk_level: RiskLevel;
+  confidence_level?: RiskLevel | null;
+  security_urgency_level?: RiskLevel | null;
+  evidence_state?: EvidenceState | string | null;
   recommendation: Recommendation;
   summary: string;
   created_at: string;
@@ -214,20 +226,41 @@ export interface ReportedProblem {
   independent_reporters: number;
   evidence_level: string;
   match_level: string;
+  match_hierarchy?: string;
   version_match: string;
   resolution_status: string;
+  lifecycle?: string;
   relevance: number;
   compatibility: string;
   hardware: string[];
   sources: string[];
+  affects_recommendation?: string;
+}
+
+export interface RecommendationDetail {
+  decision: Recommendation;
+  primary_reason: string;
+  supporting_evidence: { issue_id?: number; title?: string; why?: string; severity?: string; match?: string }[];
+  contradicting_evidence: { issue_id?: number; title?: string; why?: string }[];
+  missing_information: string[];
+  required_conditions: string[];
+  reassessment_trigger: string;
+  device_applicability: string;
+  evidence_state?: string;
 }
 
 export interface Explanation {
   scoring_version: string;
+  model_kind?: string;
   summary: string;
   recommendation: Recommendation;
   risk_level: RiskLevel;
+  confidence_level?: RiskLevel;
+  security_urgency_level?: RiskLevel;
+  security_urgency_score?: number;
+  evidence_state?: EvidenceState | string;
   why_score: string[];
+  why_urgency?: string[];
   reported_problems: ReportedProblem[];
   independent_reporters_total: number;
   affected_hardware: string[];
@@ -237,15 +270,51 @@ export interface Explanation {
   resolved_by_this_update: { issue_id: number; title: string; fixed_in: string | null; sources: string[] }[];
   positive_reports: number;
   coverage: string;
+  coverage_detail?: {
+    applicable: number;
+    succeeded: number;
+    with_results: number;
+    no_results: number;
+    unavailable: number;
+    stale: number;
+    community_succeeded: number;
+  };
   verified_at: string;
   release_age_days: number | null;
   caveats: string[];
+  recommendation_detail?: RecommendationDetail;
+  primary_reason?: string;
+  required_conditions?: string[];
+  reassessment_trigger?: string;
+  missing_information?: string[];
+  supporting_evidence?: RecommendationDetail["supporting_evidence"];
+  contradicting_evidence?: RecommendationDetail["contradicting_evidence"];
 }
 
 export interface Coverage {
   applicable: number;
   succeeded: number;
-  sources: Record<string, { name: string; status: string; message: string | null; items: number; cached: boolean }>;
+  with_results?: number;
+  no_results?: number;
+  unavailable?: number;
+  stale?: number;
+  unsupported?: number;
+  community_succeeded?: number;
+  coverage_ratio?: number;
+  sources: Record<
+    string,
+    {
+      name: string;
+      status: string;
+      result_status?: string;
+      message: string | null;
+      items: number;
+      cached: boolean;
+      stale?: boolean;
+      kind?: string | null;
+      retry_eligible?: boolean;
+    }
+  >;
 }
 
 export interface IssueBase {
@@ -307,10 +376,12 @@ export interface HistoryPoint {
   created_at: string;
   risk_score: number;
   confidence_score: number;
+  security_urgency_score?: number;
   risk_level: RiskLevel;
   recommendation: Recommendation;
   previous_risk_score: number | null;
   previous_recommendation: Recommendation | null;
+  previous_security_urgency_score?: number | null;
   reasons: string[];
 }
 
@@ -331,9 +402,11 @@ export interface UpdateDetail {
     | (AssessmentSummary & {
         risk_factors: Record<string, Factor>;
         confidence_factors: Record<string, Factor | Record<string, number>>;
+        security_urgency_factors?: Record<string, Factor> | string[];
         weights: Record<string, unknown>;
         explanation: Explanation;
         coverage: Coverage;
+        recommendation_detail?: RecommendationDetail;
       })
     | null;
   compatibility: CompatibleIssue[];

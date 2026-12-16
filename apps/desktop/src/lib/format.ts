@@ -45,12 +45,37 @@ export function bytes(n: number): string {
 
 export const REC_LABEL: Record<Recommendation, string> = {
   INSTALL: "Install",
+  CONDITIONAL: "Conditional",
   POSTPONE: "Postpone",
   AVOID: "Avoid",
   INSUFFICIENT_DATA: "Insufficient data",
 };
 
-export const REC_ORDER: Record<Recommendation, number> = { AVOID: 0, POSTPONE: 1, INSUFFICIENT_DATA: 2, INSTALL: 3 };
+export const REC_ORDER: Record<Recommendation, number> = {
+  AVOID: 0,
+  POSTPONE: 1,
+  CONDITIONAL: 2,
+  INSUFFICIENT_DATA: 2,
+  INSTALL: 3,
+};
+
+export const LEVEL_LABEL: Record<string, string> = {
+  low: "Low",
+  moderate: "Moderate",
+  high: "High",
+  critical: "Critical",
+  unknown: "Unknown",
+};
+
+export const EVIDENCE_STATE_LABEL: Record<string, string> = {
+  confirmed_problem: "Confirmed problem",
+  confirmed_compatibility: "Confirmed compatibility",
+  no_known_problems: "No known problems",
+  no_problems_reported_by_available_sources: "No problems in available sources",
+  insufficient_evidence: "Insufficient evidence",
+  sources_unavailable: "Sources unavailable",
+  stale_evidence_only: "Stale evidence only",
+};
 
 export const MATCH_LABEL: Record<string, string> = {
   exact_device: "Exact laptop/device model",

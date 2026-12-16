@@ -10,6 +10,7 @@ export function cx(...c: (string | false | null | undefined)[]) {
 
 const REC_STYLE: Record<Recommendation, { cls: string; icon: IconName }> = {
   INSTALL: { cls: "text-install bg-install-bg border-install/40", icon: "check" },
+  CONDITIONAL: { cls: "text-unknown bg-unknown-bg border-unknown/50 border-dashed", icon: "help" },
   POSTPONE: { cls: "text-postpone bg-postpone-bg border-postpone/40", icon: "clock" },
   AVOID: { cls: "text-avoid bg-avoid-bg border-avoid/50", icon: "stop" },
   INSUFFICIENT_DATA: { cls: "text-unknown bg-unknown-bg border-unknown/50 border-dashed", icon: "help" },
@@ -31,36 +32,60 @@ export const LEVEL_COLOR: Record<RiskLevel, string> = {
   moderate: "var(--postpone)",
   high: "var(--avoid)",
   critical: "var(--avoid)",
+  unknown: "var(--unknown)",
 };
 
-export function riskColor(score: number) {
+export function riskColor(score: number, level?: RiskLevel | string | null) {
+  if (level === "unknown") return "var(--unknown)";
   if (score >= 50) return "var(--avoid)";
   if (score >= 25) return "var(--postpone)";
   return "var(--install)";
 }
 
-/** Horizontal bar for a 0–100 score. Confidence uses the accent colour, risk uses its band colour. */
-export function ScoreBar({ label, value, kind, hint }: { label: string; value: number; kind: "risk" | "confidence"; hint?: string }) {
-  const color = kind === "risk" ? riskColor(value) : "var(--accent)";
+/** Horizontal bar for a 0–100 score. Confidence uses accent; urgency uses postpone tones; risk uses its band. */
+export function ScoreBar({
+  label,
+  value,
+  kind,
+  hint,
+  level,
+}: {
+  label: string;
+  value: number;
+  kind: "risk" | "confidence" | "urgency";
+  hint?: string;
+  level?: RiskLevel | string | null;
+}) {
+  const color = kind === "confidence" ? "var(--accent)" : kind === "urgency" ? LEVEL_COLOR[(level as RiskLevel) || "moderate"] || "var(--postpone)" : riskColor(value, level);
+  const unknown = level === "unknown";
   return (
     <div className="min-w-0">
       <div className="flex items-baseline justify-between gap-3">
-        <span className="text-ink-2 text-xs">{label}</span>
+        <span className="text-ink-2 text-xs">
+          {label}
+          {level && <span className="text-ink-3"> · {String(level).toUpperCase()}</span>}
+        </span>
         <span className="tabular text-sm font-semibold" style={{ color }}>
-          {value.toFixed(0)}
-          <span className="text-ink-3 text-xs font-normal">/100</span>
+          {unknown ? "—" : value.toFixed(0)}
+          {!unknown && <span className="text-ink-3 text-xs font-normal">/100</span>}
         </span>
       </div>
-      <div className="bg-surface-2 mt-1 h-1.5 overflow-hidden rounded-full" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-        <div className="h-full rounded-full" style={{ width: `${Math.max(2, Math.min(100, value))}%`, background: color }} />
+      <div className="bg-surface-2 mt-1 h-1.5 overflow-hidden rounded-full" role="meter" aria-valuenow={unknown ? 0 : value} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+        <div
+          className={cx("h-full rounded-full", unknown && "opacity-40")}
+          style={{ width: unknown ? "100%" : `${Math.max(2, Math.min(100, value))}%`, background: color, ...(unknown ? { backgroundImage: "repeating-linear-gradient(90deg, transparent, transparent 4px, rgba(0,0,0,.08) 4px, rgba(0,0,0,.08) 8px)" } : {}) }}
+        />
       </div>
       {hint && <p className="text-ink-3 mt-1 text-xs">{hint}</p>}
     </div>
   );
 }
 
-export function MiniScore({ value, kind }: { value: number; kind: "risk" | "confidence" }) {
-  const color = kind === "risk" ? riskColor(value) : "var(--accent)";
+export function MiniScore({ value, kind, level }: { value: number; kind: "risk" | "confidence" | "urgency"; level?: RiskLevel | string | null }) {
+  const color = kind === "confidence" ? "var(--accent)" : kind === "urgency" ? "var(--postpone)" : riskColor(value, level);
+  if (level === "unknown") {
+    return <span className="tabular text-ink-3 text-xs">unknown</span>;
+  }
   return (
     <span className="inline-flex items-center gap-2">
       <span className="bg-surface-2 h-1.5 w-12 overflow-hidden rounded-full">

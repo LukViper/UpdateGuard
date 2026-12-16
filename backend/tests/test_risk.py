@@ -51,6 +51,10 @@ def inp(issues=(), released_days=30, applicable=5, succeeded=5, community=4, pos
         versions_known=True,
         now=NOW,
         community_sources_succeeded=community,
+        sources_with_results=0,
+        sources_no_results=succeeded,
+        sources_unavailable=max(0, applicable - succeeded),
+        sources_stale=0,
     )
     base.update(kw)
     return AssessmentInput(**base)
@@ -60,16 +64,21 @@ def test_risk_bands():
     assert [risk_level(x) for x in (0, 24.9, 25, 49.9, 50, 74.9, 75, 100)] == ["low", "low", "moderate", "moderate", "high", "high", "critical", "critical"]
 
 
-def test_fresh_release_without_reports_is_insufficient_data():
+def test_fresh_release_without_reports_is_conditional():
     r = assess(inp(released_days=0))
     assert r.risk_score == 0
-    assert r.recommendation == "INSUFFICIENT_DATA"
+    assert r.recommendation == "CONDITIONAL"
+    assert r.risk_level == "unknown"
+    assert r.evidence_state == "insufficient_evidence"
     assert r.confidence_score < 35
+    assert r.security_urgency_score >= 0
 
 
 def test_missing_evidence_never_yields_install_when_sources_failed():
-    r = assess(inp(released_days=60, applicable=5, succeeded=0, community=0))
-    assert r.recommendation == "INSUFFICIENT_DATA"
+    r = assess(inp(released_days=60, applicable=5, succeeded=0, community=0, sources_unavailable=5))
+    assert r.recommendation == "CONDITIONAL"
+    assert r.evidence_state == "sources_unavailable"
+    assert r.risk_level == "unknown"
 
 
 def test_single_community_source_is_too_thin_for_install():
@@ -82,11 +91,13 @@ def test_well_observed_clean_release_is_install():
     r = assess(inp(released_days=30))
     assert r.recommendation == "INSTALL"
     assert r.risk_score == 0 and r.confidence_score >= 55
+    assert r.risk_level == "low"
+    assert r.evidence_state == "no_known_problems"
 
 
 def test_unknown_release_date_is_conservative():
     r = assess(inp(released_days=None))
-    assert r.recommendation in ("INSUFFICIENT_DATA", "POSTPONE")
+    assert r.recommendation in ("CONDITIONAL", "POSTPONE")
     assert any("Release date unknown" in c for c in r.explanation["caveats"])
 
 
@@ -138,7 +149,7 @@ def test_fix_elsewhere_is_not_assumed_in_target():
 
 def test_confidence_depends_on_coverage():
     full = assess(inp(issues=[issue()], applicable=5, succeeded=5))
-    partial = assess(inp(issues=[issue()], applicable=5, succeeded=2))
+    partial = assess(inp(issues=[issue()], applicable=5, succeeded=2, sources_unavailable=3))
     assert full.risk_score == partial.risk_score
     assert full.confidence_score > partial.confidence_score
 
@@ -153,10 +164,11 @@ def test_more_independent_reporters_raise_risk_and_confidence():
 def test_explanation_answers_required_questions():
     r = assess(inp(issues=[issue(official_ack=True)]))
     e = r.explanation
-    for key in ("why_score", "reported_problems", "independent_reporters_total", "affected_hardware", "device_match", "official_acknowledgement", "fix_available", "verified_at"):
+    for key in ("why_score", "reported_problems", "independent_reporters_total", "affected_hardware", "device_match", "official_acknowledgement", "fix_available", "verified_at", "evidence_state", "security_urgency_level"):
         assert e[key] not in (None, "", []), key
     assert len(e["why_score"]) == 4
     assert e["independent_reporters_total"] == 6
+    assert r.recommendation_detail["decision"] == r.recommendation
 
 
 def test_factor_contributions_sum_to_score():
@@ -184,3 +196,27 @@ def test_custom_weights_are_normalised_and_validated():
 def test_resolution_reduces_risk():
     base = issue()
     assert assess(inp(issues=[replace(base, resolution_status="partially_fixed")])).risk_score < assess(inp(issues=[base])).risk_score
+
+
+def test_three_dimensions_are_independent():
+    r = assess(
+        inp(
+            issues=[issue(severity="high", is_security=True, exploit_status="active")],
+            is_security_update=True,
+            exploit_status="active",
+            vulnerability_severity="critical",
+            update_fixes_vulnerability=True,
+        )
+    )
+    assert r.risk_score > 0
+    assert r.confidence_score > 0
+    assert r.security_urgency_score > 50
+    # Dimensions must not be forced equal
+    assert len({round(r.risk_score), round(r.confidence_score), round(r.security_urgency_score)}) >= 2
+
+
+def test_zero_reports_does_not_claim_low_risk_when_coverage_thin():
+    r = assess(inp(released_days=10, applicable=5, succeeded=1, community=1, sources_unavailable=4))
+    assert r.risk_level == "unknown"
+    assert r.recommendation != "INSTALL"
+    assert r.evidence_state in ("insufficient_evidence", "sources_unavailable", "no_problems_reported_by_available_sources")

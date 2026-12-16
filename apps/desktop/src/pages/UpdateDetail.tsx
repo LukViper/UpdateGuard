@@ -1,14 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useApp } from "../App";
 import { api } from "../lib/api";
-import { COMPONENT_TYPE_LABEL, EVIDENCE_LABEL, MATCH_LABEL, STATUS_LABEL, VERSION_LABEL, date, dateTime, hostOf, humanize, relTime } from "../lib/format";
+import { COMPONENT_TYPE_LABEL, EVIDENCE_LABEL, EVIDENCE_STATE_LABEL, LEVEL_LABEL, MATCH_LABEL, STATUS_LABEL, VERSION_LABEL, date, dateTime, hostOf, humanize, relTime } from "../lib/format";
 import { useResource } from "../lib/hooks";
 import type { Factor, UpdateDetail as Detail } from "../lib/types";
 import { Icon } from "../components/Icon";
 import { RiskChart } from "../components/RiskChart";
 import { Button, ErrorNote, ExtLink, Loading, RecBadge, ScoreBar, Section, StaleNote, Tag, cx, severityTone, statusTone } from "../components/ui";
-
-const LEVEL_LABEL: Record<string, string> = { low: "Low risk", moderate: "Moderate risk", high: "High risk", critical: "Critical risk" };
 
 const FACTOR_LABEL: Record<string, string> = {
   community_impact: "Community impact",
@@ -22,6 +20,11 @@ const FACTOR_LABEL: Record<string, string> = {
   reproducibility: "Reproducibility",
   official_confirmation: "Official confirmation",
   evidence_freshness: "Evidence freshness",
+  vulnerability_severity: "Vulnerability severity",
+  exploit_status: "Exploit status",
+  applicability: "Applicability",
+  exposure: "Exposure",
+  update_relevance: "Update relevance",
 };
 
 export default function UpdateDetail({ id }: { id: number }) {
@@ -75,82 +78,82 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
         </Section>
       ) : (
         <>
-          <Section>
-            <div className="grid gap-6 md:grid-cols-[1fr_280px]">
-              <div>
-                <p className="text-[15px] leading-relaxed text-pretty">{e?.summary ?? a.summary}</p>
-                {e && e.caveats.length > 0 && (
-                  <ul className="text-ink-2 mt-3 flex flex-col gap-1 text-sm">
-                    {e.caveats.map((c) => (
-                      <li key={c} className="flex gap-2">
-                        <Icon name="info" size={14} className="text-ink-3 mt-0.5" />
-                        {c}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              <div className="flex flex-col gap-4">
-                <ScoreBar label={`Risk · ${LEVEL_LABEL[a.risk_level] ?? a.risk_level}`} value={a.risk_score} kind="risk" />
-                <ScoreBar label="Confidence in this assessment" value={a.confidence_score} kind="confidence" hint="How solid the evidence is, independent of how risky the update looks." />
-                <p className="text-ink-3 text-xs">
-                  Assessed {dateTime(a.created_at)} · model {e?.scoring_version}
-                </p>
-              </div>
+          <Section title="Update overview">
+            <dl className="grid gap-x-8 gap-y-3 text-sm md:grid-cols-2">
+              <QA q="Product">{u.product}</QA>
+              <QA q="Vendor">{u.vendor ?? "—"}</QA>
+              <QA q="Update type">{COMPONENT_TYPE_LABEL[u.component_type] ?? u.component_type}</QA>
+              <QA q="Versions">
+                <span className="font-mono">
+                  {u.current_version ?? "unknown"} → {u.target_version}
+                </span>
+              </QA>
+              <QA q="Released">{date(u.release_date)}</QA>
+              <QA q="Assessed">
+                {dateTime(a.created_at)}
+                {e?.scoring_version && ` · model ${e.scoring_version}${e.model_kind ? ` (${e.model_kind})` : ""}`}
+              </QA>
+              <QA q="Evidence state">{EVIDENCE_STATE_LABEL[e?.evidence_state ?? a.evidence_state ?? ""] ?? e?.evidence_state ?? a.evidence_state ?? "—"}</QA>
+              <QA q="Recommendation">
+                <RecBadge rec={a.recommendation} />
+              </QA>
+            </dl>
+          </Section>
+
+          <Section title="Decision summary" description="Three independent indicators — not a single combined score.">
+            <p className="text-[15px] leading-relaxed text-pretty mb-5">{e?.summary ?? a.summary}</p>
+            <div className="grid gap-5 sm:grid-cols-3">
+              <ScoreBar
+                label="Technical risk"
+                value={a.risk_score}
+                kind="risk"
+                level={a.risk_level}
+                hint={a.risk_level === "unknown" ? "Observed failure evidence only; incomplete coverage means risk is unknown, not proven low." : `Band: ${LEVEL_LABEL[a.risk_level] ?? a.risk_level}`}
+              />
+              <ScoreBar
+                label="Confidence"
+                value={a.confidence_score}
+                kind="confidence"
+                level={e?.confidence_level ?? a.confidence_level}
+                hint="How solid and complete the evidence is, independent of risk."
+              />
+              <ScoreBar
+                label="Security urgency"
+                value={a.security_urgency_score ?? e?.security_urgency_score ?? 0}
+                kind="urgency"
+                level={e?.security_urgency_level ?? a.security_urgency_level}
+                hint="Cost of delaying — vulnerability/exploit pressure, independent of install risk."
+              />
             </div>
+            {e && e.caveats.length > 0 && (
+              <ul className="text-ink-2 mt-5 flex flex-col gap-1 text-sm">
+                {e.caveats.map((c) => (
+                  <li key={c} className="flex gap-2">
+                    <Icon name="info" size={14} className="text-ink-3 mt-0.5 shrink-0" />
+                    {c}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Section>
 
           <Actions d={d} onChanged={onChanged} canRefresh={canRefresh} />
 
-          {e && (
-            <Section title="Why this recommendation">
-              <dl className="grid gap-x-8 gap-y-5 md:grid-cols-2">
-                <QA q="Which problems were reported?">
-                  {e.reported_problems.length ? `${e.reported_problems.length} applicable issue${e.reported_problems.length === 1 ? "" : "s"}, listed below.` : "No applicable problems were found in the searched sources."}
-                </QA>
-                <QA q="How many independent users reported them?">
-                  {e.independent_reporters_total} independent reporter{e.independent_reporters_total === 1 ? "" : "s"} (duplicates and cross-posts removed; upvotes are not counted as reports).
-                  {e.positive_reports > 0 && ` ${e.positive_reports} positive report${e.positive_reports === 1 ? "" : "s"} considered.`}
-                </QA>
-                <QA q="Which hardware is affected?">{e.affected_hardware.length ? e.affected_hardware.join(", ") : "No specific hardware named in applicable reports."}</QA>
-                <QA q="Does it match this device?">{e.device_match}</QA>
-                <QA q="Has the vendor or distribution acknowledged it?">{e.official_acknowledgement}</QA>
-                <QA q="Is a fix available?">
-                  {e.fix_available}
-                  {e.resolved_by_this_update.length > 0 && (
-                    <ul className="mt-2 flex flex-col gap-1">
-                      {e.resolved_by_this_update.map((r) => (
-                        <li key={r.issue_id} className="flex items-start gap-2">
-                          <Icon name="check" size={14} className="text-install mt-0.5" />
-                          <span>{r.title}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </QA>
-                <QA q="How recent is this information?">
-                  Evidence collected {relTime(e.verified_at)} ({dateTime(e.verified_at)}). {e.coverage}.
-                  {e.release_age_days !== null && ` Released ${Math.round(e.release_age_days)} day${Math.round(e.release_age_days) === 1 ? "" : "s"} ago.`}
-                </QA>
-                <QA q="Why this score?">
-                  Risk is a weighted sum of four factors; confidence is scored separately, so a low risk score never means “safe” on its own. Breakdown below.
-                </QA>
-              </dl>
-            </Section>
-          )}
+          {e && <RecommendationExplain e={e} detail={a.recommendation_detail ?? e.recommendation_detail} />}
 
           <div className="grid gap-5 lg:grid-cols-2">
-            <FactorTable title="Risk factors" factors={a.risk_factors} total={a.risk_score} />
+            <FactorTable title="Technical risk factors" factors={a.risk_factors} total={a.risk_score} />
             <FactorTable
               title="Confidence factors"
               factors={Object.fromEntries(Object.entries(a.confidence_factors).filter(([k]) => !k.startsWith("_"))) as Record<string, Factor>}
               total={a.confidence_score}
-              note={confidenceNote(a.confidence_factors._adjustments as Record<string, number> | undefined)}
+              note={confidenceNote(a.confidence_factors._adjustments as Record<string, number | string> | undefined)}
             />
           </div>
+          {urgencyFactors(a) && <FactorTable title="Security urgency factors" factors={urgencyFactors(a)!} total={a.security_urgency_score ?? e?.security_urgency_score ?? 0} />}
 
-          <Problems d={d} />
-          <Coverage d={d} />
+          <Problems d={d} evidence={e?.reported_problems} />
+          <CoveragePanel d={d} />
         </>
       )}
 
@@ -161,12 +164,78 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
   );
 }
 
-function confidenceNote(adj: Record<string, number> | undefined): string | undefined {
+function confidenceNote(adj: Record<string, number | string> | undefined): string | undefined {
   if (!adj) return undefined;
-  const parts = [`${Math.round(adj.source_coverage * 100)}% of applicable sources searched`];
-  if (adj.coverage_multiplier < 1) parts.push(`sum scaled by ${adj.coverage_multiplier.toFixed(2)} for coverage`);
-  if (adj.cap < 100) parts.push(`capped at ${adj.cap.toFixed(0)} because absence of reports is weak evidence`);
+  const cov = Number(adj.source_coverage ?? 0);
+  const mult = Number(adj.coverage_multiplier ?? 1);
+  const cap = Number(adj.cap ?? 100);
+  const parts = [`${Math.round(cov * 100)}% of applicable sources searched`];
+  if (mult < 1) parts.push(`sum scaled by ${mult.toFixed(2)} for coverage`);
+  if (cap < 100) parts.push(`capped at ${cap.toFixed(0)} because absence of reports is weak evidence`);
+  if (adj.evidence_state) parts.push(`evidence state: ${EVIDENCE_STATE_LABEL[String(adj.evidence_state)] ?? adj.evidence_state}`);
   return parts.join("; ") + ".";
+}
+
+function urgencyFactors(a: NonNullable<Detail["assessment"]>): Record<string, Factor> | null {
+  const raw = a.security_urgency_factors;
+  if (!raw || Array.isArray(raw)) return null;
+  const entries = Object.entries(raw).filter(([, v]) => v && typeof v === "object" && "score" in v);
+  if (!entries.length) return null;
+  return Object.fromEntries(entries) as Record<string, Factor>;
+}
+
+function RecommendationExplain({ e, detail }: { e: NonNullable<Detail["assessment"]>["explanation"]; detail?: NonNullable<Detail["assessment"]>["recommendation_detail"] }) {
+  const d = detail ?? e.recommendation_detail;
+  return (
+    <Section title="Recommendation explanation">
+      <dl className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+        <QA q="Why was this recommendation selected?">{d?.primary_reason ?? e.primary_reason ?? e.summary}</QA>
+        <QA q="What is the strongest supporting evidence?">
+          {(d?.supporting_evidence ?? e.supporting_evidence)?.length
+            ? (d?.supporting_evidence ?? e.supporting_evidence)!.map((s, i) => <p key={i}>{s.why ?? s.title ?? JSON.stringify(s)}</p>)
+            : e.reported_problems.length
+              ? e.reported_problems[0].title
+              : "No applicable failure evidence; decision rests on coverage and observation window."}
+        </QA>
+        <QA q="What contradicts that evidence?">
+          {(d?.contradicting_evidence ?? e.contradicting_evidence)?.length
+            ? (d?.contradicting_evidence ?? e.contradicting_evidence)!.map((s, i) => <p key={i}>{s.why ?? s.title}</p>)
+            : "None recorded."}
+        </QA>
+        <QA q="What is unknown?">
+          {(d?.missing_information ?? e.missing_information)?.length ? (d?.missing_information ?? e.missing_information)!.join("; ") : "No critical gaps listed beyond the caveats."}
+        </QA>
+        <QA q="What could change the recommendation?">{d?.reassessment_trigger ?? e.reassessment_trigger ?? "New independent reports, vendor fixes, or recovered sources."}</QA>
+        <QA q="When should the assessment be repeated?">
+          {(d?.required_conditions ?? e.required_conditions)?.length
+            ? (d?.required_conditions ?? e.required_conditions)!.join(" ")
+            : "After the observation window grows or source coverage improves."}
+        </QA>
+        <QA q="Does it match this device?">{e.device_match}</QA>
+        <QA q="Is a fix available?">
+          {e.fix_available}
+          {e.resolved_by_this_update.length > 0 && (
+            <ul className="mt-2 flex flex-col gap-1">
+              {e.resolved_by_this_update.map((r) => (
+                <li key={r.issue_id} className="flex items-start gap-2">
+                  <Icon name="check" size={14} className="text-install mt-0.5" />
+                  <span>{r.title}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QA>
+        <QA q="How recent is this information?">
+          Evidence collected {relTime(e.verified_at)} ({dateTime(e.verified_at)}). {e.coverage}.
+          {e.release_age_days !== null && ` Released ${Math.round(e.release_age_days)} day${Math.round(e.release_age_days) === 1 ? "" : "s"} ago.`}
+        </QA>
+        <QA q="Independent reporters">
+          {e.independent_reporters_total} (duplicates removed)
+          {e.positive_reports > 0 && ` · ${e.positive_reports} positive report${e.positive_reports === 1 ? "" : "s"}`}
+        </QA>
+      </dl>
+    </Section>
+  );
 }
 
 function QA({ q, children }: { q: string; children: ReactNode }) {
@@ -202,64 +271,95 @@ function FactorTable({ title, factors, total, note }: { title: string; factors: 
   );
 }
 
-function Problems({ d }: { d: Detail }) {
+function Problems({ d, evidence }: { d: Detail; evidence?: NonNullable<Detail["assessment"]>["explanation"]["reported_problems"] }) {
   const { navigate } = useApp();
   const relevant = d.compatibility.filter((c) => c.weight >= 0.1);
   const other = d.compatibility.length - relevant.length;
+  const whyById = new Map((evidence ?? []).map((p) => [p.issue_id, p]));
   return (
-    <Section title="Reported problems" description={other > 0 ? `${other} other report cluster${other === 1 ? "" : "s"} found that do not apply to this device are not shown.` : undefined}>
+    <Section title="Evidence breakdown" description={other > 0 ? `${other} other report cluster${other === 1 ? "" : "s"} found that do not apply to this device are not shown.` : undefined}>
       {relevant.length === 0 ? (
         <p className="text-ink-2 text-sm">No reported problem matches this device's hardware, OS and version.</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {relevant.map((c) => (
-            <li key={c.id} className="border-line rounded-md border p-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <button onClick={() => navigate(`community/${c.id}`)} className="min-w-0 text-left font-medium hover:underline">
-                  {c.title}
-                </button>
-                <div className="flex flex-wrap gap-1.5">
-                  <Tag tone={severityTone(c.severity)}>{c.severity}</Tag>
-                  <Tag tone={statusTone(c.resolution_status)}>{STATUS_LABEL[c.resolution_status] ?? c.resolution_status}</Tag>
-                  {c.official_ack && <Tag tone="accent">Officially acknowledged</Tag>}
+          {relevant.map((c) => {
+            const ev = whyById.get(c.id);
+            return (
+              <li key={c.id} className="border-line rounded-md border p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <button onClick={() => navigate(`community/${c.id}`)} className="min-w-0 text-left font-medium hover:underline">
+                    {c.title}
+                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Tag tone={severityTone(c.severity)}>{c.severity}</Tag>
+                    <Tag tone={statusTone(c.resolution_status)}>{STATUS_LABEL[c.resolution_status] ?? c.resolution_status}</Tag>
+                    {ev?.lifecycle && <Tag>{humanize(ev.lifecycle)}</Tag>}
+                    {c.official_ack && <Tag tone="accent">Officially acknowledged</Tag>}
+                  </div>
                 </div>
-              </div>
-              <p className="text-ink-2 mt-1.5 text-sm">
-                <span className="text-ink">{MATCH_LABEL[c.match_level] ?? c.match_level}</span>, {VERSION_LABEL[c.version_match] ?? c.version_match}. {c.compatibility}
-              </p>
-              <p className="text-ink-3 mt-1.5 text-xs">
-                {c.independent_reporters} independent reporter{c.independent_reporters === 1 ? "" : "s"} · {c.report_count} report{c.report_count === 1 ? "" : "s"} · {EVIDENCE_LABEL[c.evidence_level] ?? c.evidence_level} · {c.category_label}
-                {c.fixed_in_version && ` · fixed in ${c.fixed_in_version}`}
-                {c.last_seen && ` · last reported ${relTime(c.last_seen)}`}
-              </p>
-            </li>
-          ))}
+                <p className="text-ink-2 mt-1.5 text-sm">
+                  <span className="text-ink">{MATCH_LABEL[c.match_level] ?? c.match_level}</span>
+                  {ev?.match_hierarchy && <span className="text-ink-3"> ({ev.match_hierarchy})</span>}, {VERSION_LABEL[c.version_match] ?? c.version_match}. {c.compatibility}
+                </p>
+                {ev?.affects_recommendation && <p className="text-ink-2 mt-1.5 text-sm">Why it matters: {ev.affects_recommendation}</p>}
+                <p className="text-ink-3 mt-1.5 text-xs">
+                  {c.independent_reporters} independent reporter{c.independent_reporters === 1 ? "" : "s"} · {c.report_count} report{c.report_count === 1 ? "" : "s"} · {EVIDENCE_LABEL[c.evidence_level] ?? c.evidence_level} · {c.category_label}
+                  {c.fixed_in_version && ` · fixed in ${c.fixed_in_version}`}
+                  {c.last_seen && ` · last reported ${relTime(c.last_seen)}`}
+                </p>
+              </li>
+            );
+          })}
         </ul>
       )}
     </Section>
   );
 }
 
-function Coverage({ d }: { d: Detail }) {
+function CoveragePanel({ d }: { d: Detail }) {
   const cov = d.assessment?.coverage;
+  const detail = d.assessment?.explanation?.coverage_detail;
   if (!cov) return null;
   const rows = Object.entries(cov.sources);
+  const exact = d.compatibility.filter((c) => c.match_level === "exact_device" || c.match_level === "exact_component").length;
+  const related = d.compatibility.filter((c) => c.match_level === "hardware_family" || c.match_level === "similar_hardware").length;
+  const generic = d.compatibility.filter((c) => ["os_specific", "kernel_specific", "unknown"].includes(c.match_level)).length;
   return (
-    <Section title="Sources searched" description={`${cov.succeeded} of ${cov.applicable} applicable sources answered`}>
+    <Section title="Evidence coverage" description={`${cov.succeeded} of ${cov.applicable} applicable sources searched successfully`}>
+      <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <CovStat label="With results" value={cov.with_results ?? detail?.with_results} />
+        <CovStat label="No results" value={cov.no_results ?? detail?.no_results} />
+        <CovStat label="Unavailable" value={cov.unavailable ?? detail?.unavailable} />
+        <CovStat label="Stale" value={cov.stale ?? detail?.stale} />
+        <CovStat label="Community succeeded" value={cov.community_succeeded ?? detail?.community_succeeded} />
+        <CovStat label="Exact-device reports" value={exact} />
+        <CovStat label="Related-device reports" value={related} />
+        <CovStat label="Generic reports" value={generic} />
+      </div>
       <ul className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
         {rows.map(([k, s]) => (
           <li key={k} className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p>{s.name}</p>
               {s.message && s.status !== "ok" && <p className="text-ink-3 text-xs">{s.message}</p>}
+              {s.result_status && <p className="text-ink-3 text-xs font-mono">{s.result_status}</p>}
             </div>
             <Tag tone={s.status === "ok" ? "install" : s.status === "unavailable" ? "unknown" : "avoid"}>
-              {s.status === "ok" ? `${s.items} item${s.items === 1 ? "" : "s"}${s.cached ? " · cached" : ""}` : humanize(s.status)}
+              {s.status === "ok" ? `${s.items} item${s.items === 1 ? "" : "s"}${s.cached ? " · cached" : ""}${s.stale ? " · stale" : ""}` : humanize(s.result_status ?? s.status)}
             </Tag>
           </li>
         ))}
       </ul>
     </Section>
+  );
+}
+
+function CovStat({ label, value }: { label: string; value: number | undefined }) {
+  return (
+    <div className="border-line rounded-md border px-3 py-2">
+      <p className="text-ink-3 text-xs">{label}</p>
+      <p className="tabular text-base font-semibold">{value ?? "—"}</p>
+    </div>
   );
 }
 
@@ -349,6 +449,7 @@ function UpdateHistory({ d }: { d: Detail }) {
               <span className="tabular text-ink-2 text-xs">
                 risk {h.risk_score.toFixed(0)}
                 {h.previous_risk_score !== null && ` (was ${h.previous_risk_score.toFixed(0)})`} · confidence {h.confidence_score.toFixed(0)}
+                {h.security_urgency_score != null && ` · urgency ${h.security_urgency_score.toFixed(0)}`}
               </span>
             </div>
             {h.reasons.length > 0 && (

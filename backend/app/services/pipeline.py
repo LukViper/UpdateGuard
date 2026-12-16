@@ -61,26 +61,102 @@ from app.services.resolution import apply_status
 from app.services.risk.config import RiskConfig
 from app.services.risk.engine import AssessmentInput, IssueEvidence, PositiveEvidence, assess
 from app.services.risk.history import change_reasons, is_significant
+from app.services.risk.source_status import (
+    SourceCoverage,
+    SourceSearchResult,
+    classify_legacy,
+    retry_eligible,
+)
 from app.services.versioning import aware, compare_versions
 
 log = logging.getLogger(__name__)
 
+# Source kinds used when recording coverage without a collector info object.
+_SOURCE_KINDS: dict[str, str] = {
+    "windows_release_health": "official",
+    "bodhi_feedback": "release_feedback",
+}
+
 
 @dataclass
 class UpdateCoverage:
-    sources: dict[str, dict] = field(default_factory=dict)
+    """Tracks per-source search outcomes for one update assessment.
 
-    def record(self, key: str, name: str, status: str, message: str | None = None, items: int = 0, cached: bool = False) -> None:
+    Distinguishes successful empty searches from unavailable/failed sources.
+    """
+
+    sources: dict[str, dict] = field(default_factory=dict)
+    _rich: SourceCoverage = field(default_factory=SourceCoverage)
+
+    def record(
+        self,
+        key: str,
+        name: str,
+        status: str,
+        message: str | None = None,
+        items: int = 0,
+        cached: bool = False,
+        *,
+        kind: str | None = None,
+        stale: bool = False,
+        http_status: int | None = None,
+        search_query: str | None = None,
+        last_success_at=None,
+    ) -> None:
         cur = self.sources.get(key)
+        total_items = items + (cur or {}).get("items", 0)
+        result_status = classify_legacy(status, items=total_items if status == "ok" else items, message=message, stale=stale)
+        self._rich.record(
+            SourceSearchResult(
+                source_id=key,
+                source_name=name,
+                result_status=result_status,
+                result_count=items,
+                error_detail=message,
+                cached=cached,
+                stale=stale or result_status == "STALE_DATA",
+                kind=kind or _SOURCE_KINDS.get(key),
+                http_status=http_status,
+                search_query=search_query,
+                retry_eligible=retry_eligible(result_status),
+                last_success_at=last_success_at,
+                searched_at=utcnow(),
+            )
+        )
+        # Keep legacy dict shape for API clients.
         rank = {"ok": 3, "rate_limited": 2, "error": 1, "unavailable": 0}
         if cur is None or rank.get(status, 0) > rank.get(cur["status"], 0):
-            self.sources[key] = {"name": name, "status": status, "message": message, "items": items + (cur or {}).get("items", 0), "cached": cached}
+            self.sources[key] = {
+                "name": name,
+                "status": status,
+                "result_status": result_status,
+                "message": message,
+                "items": total_items,
+                "cached": cached,
+                "stale": stale or result_status == "STALE_DATA",
+                "kind": kind or _SOURCE_KINDS.get(key),
+                "retry_eligible": retry_eligible(result_status),
+            }
         else:
-            cur["items"] += items
+            cur["items"] = total_items
+            if status == "ok":
+                cur["result_status"] = result_status
 
     def as_dict(self) -> dict:
-        ok = sum(1 for s in self.sources.values() if s["status"] == "ok")
-        return {"applicable": len(self.sources), "succeeded": ok, "sources": self.sources}
+        rich = self._rich.summary()
+        # Merge legacy keys with rich buckets (backward compatible).
+        return {
+            "applicable": rich["applicable"],
+            "succeeded": rich["succeeded"],
+            "with_results": rich["with_results"],
+            "no_results": rich["no_results"],
+            "unavailable": rich["unavailable"],
+            "stale": rich["stale"],
+            "unsupported": rich["unsupported"],
+            "community_succeeded": rich["community_succeeded"],
+            "coverage_ratio": rich["coverage_ratio"],
+            "sources": {**{k: {**v, **rich["sources"].get(k, {})} for k, v in self.sources.items()}},
+        }
 
 
 @dataclass
@@ -257,7 +333,7 @@ class Pipeline:
             info = col.info
             ok, reason = col.available()
             if not ok:
-                cov.record(info.key, info.name, "unavailable", reason)
+                cov.record(info.key, info.name, "unavailable", reason, kind=info.kind)
                 db.add(CollectorRun(source_key=info.key, query_key=q.key[:300], status="unavailable", message=(reason or "")[:500]))
                 continue
             if not force:
@@ -268,7 +344,17 @@ class Pipeline:
                     .limit(1)
                 )
                 if last and last.status == "ok" and aware(last.finished_at) > utcnow() - ttl:
-                    cov.record(info.key, info.name, "ok", None, last.items, cached=True)
+                    cov.record(
+                        info.key,
+                        info.name,
+                        "ok",
+                        None,
+                        last.items,
+                        cached=True,
+                        kind=info.kind,
+                        search_query=q.terms,
+                        last_success_at=aware(last.finished_at),
+                    )
                     continue
             run = CollectorRun(source_key=info.key, query_key=q.key[:300], status="ok", started_at=utcnow())
             try:
@@ -284,7 +370,16 @@ class Pipeline:
                 run.status, run.message = "error", f"{exc.__class__.__name__}: {exc}"[:500]
             run.finished_at = utcnow()
             db.add(run)
-            cov.record(info.key, info.name, run.status, run.message, run.items)
+            cov.record(
+                info.key,
+                info.name,
+                run.status,
+                run.message,
+                run.items,
+                kind=info.kind,
+                search_query=q.terms,
+                last_success_at=aware(run.finished_at) if run.status == "ok" else None,
+            )
 
     def _windows_known_issues(self, db: Session, profile: MatchingProfile) -> tuple[str, str, str | None] | None:
         rh = self.registry.release_health
@@ -380,6 +475,7 @@ class Pipeline:
                     fixed_by_this_update=fixed_by_this,
                     hardware=sorted(set(issue.hardware_models or []) | set(issue.hardware_families or [])),
                     sources=[r.url for r, _ in sorted(members, key=lambda m: -m[1].reliability)[:5]],
+                    lifecycle=_issue_lifecycle(issue.resolution_status, fixed_by_this or res.version_match == "fixed_before_target"),
                 )
             )
 
@@ -398,6 +494,10 @@ class Pipeline:
         in_scope = ctx.in_scope(scope)
         quality = (sum(1 for c in in_scope if c.model_key) / len(in_scope)) if in_scope else 0.5
         last_runs = [aware(x) for x in db.scalars(select(CollectorRun.finished_at).where(CollectorRun.query_key.in_(keys), CollectorRun.status == "ok"))]
+        is_security = rel.component_type in ("windows-cumulative", "windows-security") or "security" in (rel.product or "").lower()
+        for ev in evidences:
+            if ev.category in ("security", "privilege_escalation", "remote_code_execution", "vulnerability"):
+                ev.is_security = True
 
         result = assess(
             AssessmentInput(
@@ -414,7 +514,17 @@ class Pipeline:
                 versions_known=du.current_version is not None,
                 now=utcnow(),
                 last_collected_at=max(last_runs) if last_runs else None,
-                community_sources_succeeded=sum(1 for k, v in cov.sources.items() if v["status"] == "ok" and not k.startswith("release:")),
+                community_sources_succeeded=coverage.get("community_succeeded")
+                or sum(
+                    1
+                    for k, v in cov.sources.items()
+                    if v["status"] == "ok" and not k.startswith("release:") and (v.get("kind") or "") != "news"
+                ),
+                sources_with_results=coverage.get("with_results", 0),
+                sources_no_results=coverage.get("no_results", 0),
+                sources_unavailable=coverage.get("unavailable", 0),
+                sources_stale=coverage.get("stale", 0),
+                is_security_update=is_security,
             ),
             self.risk_cfg,
         )
@@ -424,11 +534,21 @@ class Pipeline:
             device_update_id=du.id,
             risk_score=result.risk_score,
             confidence_score=result.confidence_score,
+            security_urgency_score=result.security_urgency_score,
+            security_urgency_level=result.security_urgency_level,
+            security_urgency_factors=result.urgency_factors,
+            evidence_state=result.evidence_state,
             risk_level=result.risk_level,
             recommendation=result.recommendation,
             risk_factors=result.risk_factors,
             confidence_factors=result.confidence_factors,
-            weights=self.risk_cfg.risk_weights,
+            weights={
+                "risk": self.risk_cfg.risk_weights,
+                "confidence": self.risk_cfg.confidence_weights,
+                "urgency": self.risk_cfg.urgency_weights,
+                "model_kind": "heuristic",
+                "scoring_version": result.explanation.get("scoring_version"),
+            },
             explanation=result.explanation,
             coverage=coverage,
         )
@@ -458,10 +578,12 @@ class Pipeline:
                     previous_assessment_id=prev.id if prev else None,
                     risk_score=new.risk_score,
                     confidence_score=new.confidence_score,
+                    security_urgency_score=new.security_urgency_score,
                     risk_level=new.risk_level,
                     recommendation=new.recommendation,
                     previous_risk_score=prev.risk_score if prev else None,
                     previous_recommendation=prev.recommendation if prev else None,
+                    previous_security_urgency_score=prev.security_urgency_score if prev else None,
                     change_reasons=reasons,
                 )
             )
@@ -472,12 +594,26 @@ class Pipeline:
         return created
 
 
+def _issue_lifecycle(resolution_status: str, fixed_in_target: bool) -> str:
+    if fixed_in_target or resolution_status == "confirmed_fixed":
+        return "RESOLVED"
+    if resolution_status == "partially_fixed":
+        return "FIX_PENDING_VERIFICATION"
+    if resolution_status == "under_investigation":
+        return "UNDER_INVESTIGATION"
+    if resolution_status == "unresolved":
+        return "ACTIVE"
+    return "ACTIVE"
+
+
 def _as_dict(a: RiskAssessment) -> dict:
     return {
         "risk_score": a.risk_score,
         "confidence_score": a.confidence_score,
+        "security_urgency_score": getattr(a, "security_urgency_score", None) or 0.0,
         "risk_level": a.risk_level,
         "recommendation": a.recommendation,
+        "evidence_state": getattr(a, "evidence_state", None),
         "explanation": a.explanation,
         "coverage": a.coverage,
     }

@@ -145,10 +145,10 @@ function Verdicts() {
                     {u.assessment && (
                       <div className="flex flex-col items-end gap-1 text-xs">
                         <span className="text-ink-3 flex items-center gap-2">
-                          Risk <MiniScore value={u.assessment.risk_score} kind="risk" />
+                          Risk <MiniScore value={u.assessment.risk_score} kind="risk" level={u.assessment.risk_level} />
                         </span>
                         <span className="text-ink-3 flex items-center gap-2">
-                          Confidence <MiniScore value={u.assessment.confidence_score} kind="confidence" />
+                          Confidence <MiniScore value={u.assessment.confidence_score} kind="confidence" level={u.assessment.confidence_level} />
                         </span>
                       </div>
                     )}
