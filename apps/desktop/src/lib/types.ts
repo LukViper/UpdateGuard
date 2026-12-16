@@ -215,6 +215,8 @@ export interface Factor {
   weight: number;
   contribution: number;
   detail: string;
+  status?: string;
+  applicable?: boolean;
 }
 
 export interface ReportedProblem {
@@ -247,6 +249,8 @@ export interface RecommendationDetail {
   reassessment_trigger: string;
   device_applicability: string;
   evidence_state?: string;
+  policy_id?: string;
+  technical_risk_state?: string;
 }
 
 export interface Explanation {
@@ -257,8 +261,12 @@ export interface Explanation {
   risk_level: RiskLevel;
   confidence_level?: RiskLevel;
   security_urgency_level?: RiskLevel;
-  security_urgency_score?: number;
+  security_urgency_score?: number | null;
+  security_urgency_known?: boolean;
+  technical_risk_state?: string;
   evidence_state?: EvidenceState | string;
+  evidence_presentation?: string;
+  policy_id?: string;
   why_score: string[];
   why_urgency?: string[];
   reported_problems: ReportedProblem[];
@@ -281,6 +289,7 @@ export interface Explanation {
   };
   verified_at: string;
   release_age_days: number | null;
+  collection_age_days?: number | null;
   caveats: string[];
   recommendation_detail?: RecommendationDetail;
   primary_reason?: string;
@@ -305,14 +314,22 @@ export interface Coverage {
     string,
     {
       name: string;
+      source_name?: string;
+      source_type?: string;
+      applicable_status?: string;
+      search_status?: string;
       status: string;
       result_status?: string;
       message: string | null;
+      error_reason?: string | null;
       items: number;
+      result_count?: number;
       cached: boolean;
       stale?: boolean;
       kind?: string | null;
       retry_eligible?: boolean;
+      last_successful_search?: string | null;
+      last_success_at?: string | null;
     }
   >;
 }

@@ -66,7 +66,7 @@ export function ScoreBar({
           {level && <span className="text-ink-3"> · {String(level).toUpperCase()}</span>}
         </span>
         <span className="tabular text-sm font-semibold" style={{ color }}>
-          {unknown ? "—" : value.toFixed(0)}
+          {unknown ? "unknown" : value.toFixed(0)}
           {!unknown && <span className="text-ink-3 text-xs font-normal">/100</span>}
         </span>
       </div>

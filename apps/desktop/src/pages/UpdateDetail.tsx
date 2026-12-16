@@ -1,7 +1,23 @@
 import { useState, type ReactNode } from "react";
 import { useApp } from "../App";
 import { api } from "../lib/api";
-import { COMPONENT_TYPE_LABEL, EVIDENCE_LABEL, EVIDENCE_STATE_LABEL, LEVEL_LABEL, MATCH_LABEL, STATUS_LABEL, VERSION_LABEL, date, dateTime, hostOf, humanize, relTime } from "../lib/format";
+import {
+  COMPONENT_TYPE_LABEL,
+  EVIDENCE_LABEL,
+  EVIDENCE_PRESENTATION_LABEL,
+  EVIDENCE_STATE_LABEL,
+  LEVEL_LABEL,
+  MATCH_LABEL,
+  SOURCE_RESULT_LABEL,
+  STATUS_LABEL,
+  TECHNICAL_RISK_STATE_LABEL,
+  VERSION_LABEL,
+  date,
+  dateTime,
+  hostOf,
+  humanize,
+  relTime,
+} from "../lib/format";
 import { useResource } from "../lib/hooks";
 import type { Factor, UpdateDetail as Detail } from "../lib/types";
 import { Icon } from "../components/Icon";
@@ -93,7 +109,19 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
                 {dateTime(a.created_at)}
                 {e?.scoring_version && ` · model ${e.scoring_version}${e.model_kind ? ` (${e.model_kind})` : ""}`}
               </QA>
-              <QA q="Evidence state">{EVIDENCE_STATE_LABEL[e?.evidence_state ?? a.evidence_state ?? ""] ?? e?.evidence_state ?? a.evidence_state ?? "—"}</QA>
+              <QA q="Evidence state">
+                {EVIDENCE_STATE_LABEL[e?.evidence_state ?? a.evidence_state ?? ""] ??
+                  e?.evidence_state ??
+                  a.evidence_state ??
+                  EVIDENCE_PRESENTATION_LABEL[e?.evidence_presentation ?? ""] ??
+                  "Evidence state not recorded"}
+              </QA>
+              <QA q="Evidence presentation">
+                {EVIDENCE_PRESENTATION_LABEL[e?.evidence_presentation ?? ""] ?? e?.evidence_presentation ?? "Not classified"}
+              </QA>
+              <QA q="Technical risk state">
+                {TECHNICAL_RISK_STATE_LABEL[e?.technical_risk_state ?? ""] ?? e?.technical_risk_state ?? "UNKNOWN"}
+              </QA>
               <QA q="Recommendation">
                 <RecBadge rec={a.recommendation} />
               </QA>
@@ -108,7 +136,11 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
                 value={a.risk_score}
                 kind="risk"
                 level={a.risk_level}
-                hint={a.risk_level === "unknown" ? "Observed failure evidence only; incomplete coverage means risk is unknown, not proven low." : `Band: ${LEVEL_LABEL[a.risk_level] ?? a.risk_level}`}
+                hint={
+                  a.risk_level === "unknown" || e?.technical_risk_state === "UNKNOWN"
+                    ? "Observed failure score only; incomplete coverage means risk is UNKNOWN, not proven low."
+                    : `${TECHNICAL_RISK_STATE_LABEL[e?.technical_risk_state ?? ""] ?? e?.technical_risk_state ?? ""} · Band: ${LEVEL_LABEL[a.risk_level] ?? a.risk_level}`
+                }
               />
               <ScoreBar
                 label="Confidence"
@@ -121,8 +153,12 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
                 label="Security urgency"
                 value={a.security_urgency_score ?? e?.security_urgency_score ?? 0}
                 kind="urgency"
-                level={e?.security_urgency_level ?? a.security_urgency_level}
-                hint="Cost of delaying — vulnerability/exploit pressure, independent of install risk."
+                level={e?.security_urgency_known === false ? "unknown" : e?.security_urgency_level ?? a.security_urgency_level}
+                hint={
+                  e?.security_urgency_known === false
+                    ? "Applicability unknown — urgency not scored."
+                    : "Cost of delaying — vulnerability/exploit pressure, independent of install risk."
+                }
               />
             </div>
             {e && e.caveats.length > 0 && (
@@ -150,7 +186,14 @@ function DetailView({ d, onChanged, canRefresh }: { d: Detail; onChanged: () => 
               note={confidenceNote(a.confidence_factors._adjustments as Record<string, number | string> | undefined)}
             />
           </div>
-          {urgencyFactors(a) && <FactorTable title="Security urgency factors" factors={urgencyFactors(a)!} total={a.security_urgency_score ?? e?.security_urgency_score ?? 0} />}
+          {urgencyFactors(a) && (
+            <FactorTable
+              title="Security urgency factors"
+              factors={urgencyFactors(a)!}
+              total={e?.security_urgency_known === false ? 0 : a.security_urgency_score ?? e?.security_urgency_score ?? 0}
+              note={e?.security_urgency_known === false ? "Urgency score withheld (UNKNOWN applicability)." : undefined}
+            />
+          )}
 
           <Problems d={d} evidence={e?.reported_problems} />
           <CoveragePanel d={d} />
@@ -179,7 +222,7 @@ function confidenceNote(adj: Record<string, number | string> | undefined): strin
 function urgencyFactors(a: NonNullable<Detail["assessment"]>): Record<string, Factor> | null {
   const raw = a.security_urgency_factors;
   if (!raw || Array.isArray(raw)) return null;
-  const entries = Object.entries(raw).filter(([, v]) => v && typeof v === "object" && "score" in v);
+  const entries = Object.entries(raw).filter(([k, v]) => !k.startsWith("_") && v && typeof v === "object" && "score" in v);
   if (!entries.length) return null;
   return Object.fromEntries(entries) as Record<string, Factor>;
 }
@@ -203,8 +246,13 @@ function RecommendationExplain({ e, detail }: { e: NonNullable<Detail["assessmen
             : "None recorded."}
         </QA>
         <QA q="What is unknown?">
-          {(d?.missing_information ?? e.missing_information)?.length ? (d?.missing_information ?? e.missing_information)!.join("; ") : "No critical gaps listed beyond the caveats."}
+          {(d?.missing_information ?? e.missing_information)?.length
+            ? (d?.missing_information ?? e.missing_information)!.join("; ")
+            : e.caveats.some((c) => /unavailable|insufficient|incomplete|unknown/i.test(c))
+              ? e.caveats.filter((c) => /unavailable|insufficient|incomplete|unknown|silence|metadata/i.test(c)).join("; ")
+              : "No material evidence gaps recorded for this assessment."}
         </QA>
+        <QA q="Decision policy">{d?.policy_id ?? e.policy_id ?? "Policy identifier not recorded"}</QA>
         <QA q="What could change the recommendation?">{d?.reassessment_trigger ?? e.reassessment_trigger ?? "New independent reports, vendor fixes, or recovered sources."}</QA>
         <QA q="When should the assessment be repeated?">
           {(d?.required_conditions ?? e.required_conditions)?.length
@@ -254,13 +302,23 @@ function FactorTable({ title, factors, total, note }: { title: string; factors: 
         {Object.entries(factors).map(([k, f]) => (
           <li key={k}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-medium">{FACTOR_LABEL[k] ?? humanize(k)}</span>
+              <span className="font-medium">
+                {FACTOR_LABEL[k] ?? humanize(k)}
+                {f.status && <span className="text-ink-3 font-normal"> · {f.status}</span>}
+              </span>
               <span className="tabular text-ink-2 text-xs">
-                {f.score.toFixed(0)} × {f.weight.toFixed(2)} = <span className="text-ink font-semibold">{f.contribution.toFixed(1)}</span>
+                {f.applicable === false || f.status === "NOT_APPLICABLE"
+                  ? f.status === "NOT_APPLICABLE"
+                    ? "n/a"
+                    : "unknown"
+                  : `${f.score.toFixed(0)} × ${f.weight.toFixed(2)} = `}
+                {f.applicable !== false && f.status !== "NOT_APPLICABLE" && (
+                  <span className="text-ink font-semibold">{f.contribution.toFixed(1)}</span>
+                )}
               </span>
             </div>
             <div className="bg-surface-2 mt-1 h-1 overflow-hidden rounded-full">
-              <div className="bg-ink-3 h-full rounded-full" style={{ width: `${Math.max(1, f.score)}%` }} />
+              <div className="bg-ink-3 h-full rounded-full" style={{ width: `${Math.max(1, f.applicable === false ? 0 : f.score)}%` }} />
             </div>
             <p className="text-ink-3 mt-1 text-xs">{f.detail}</p>
           </li>
@@ -279,7 +337,12 @@ function Problems({ d, evidence }: { d: Detail; evidence?: NonNullable<Detail["a
   return (
     <Section title="Evidence breakdown" description={other > 0 ? `${other} other report cluster${other === 1 ? "" : "s"} found that do not apply to this device are not shown.` : undefined}>
       {relevant.length === 0 ? (
-        <p className="text-ink-2 text-sm">No reported problem matches this device's hardware, OS and version.</p>
+        <p className="text-ink-2 text-sm">
+          {EVIDENCE_PRESENTATION_LABEL[d.assessment?.explanation?.evidence_presentation ?? ""] ??
+            (d.assessment?.explanation?.evidence_state
+              ? EVIDENCE_STATE_LABEL[d.assessment.explanation.evidence_state] ?? d.assessment.explanation.evidence_state
+              : "No matching evidence for this device's hardware, OS and version.")}
+        </p>
       ) : (
         <ul className="flex flex-col gap-3">
           {relevant.map((c) => {
@@ -337,18 +400,38 @@ function CoveragePanel({ d }: { d: Detail }) {
         <CovStat label="Generic reports" value={generic} />
       </div>
       <ul className="grid gap-x-8 gap-y-2 text-sm md:grid-cols-2">
-        {rows.map(([k, s]) => (
-          <li key={k} className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p>{s.name}</p>
-              {s.message && s.status !== "ok" && <p className="text-ink-3 text-xs">{s.message}</p>}
-              {s.result_status && <p className="text-ink-3 text-xs font-mono">{s.result_status}</p>}
-            </div>
-            <Tag tone={s.status === "ok" ? "install" : s.status === "unavailable" ? "unknown" : "avoid"}>
-              {s.status === "ok" ? `${s.items} item${s.items === 1 ? "" : "s"}${s.cached ? " · cached" : ""}${s.stale ? " · stale" : ""}` : humanize(s.result_status ?? s.status)}
-            </Tag>
-          </li>
-        ))}
+        {rows.map(([k, s]) => {
+          const searchStatus = s.search_status ?? s.result_status ?? s.status;
+          const count = s.result_count ?? s.items ?? 0;
+          const ok = s.status === "ok" || searchStatus === "SUCCESS_NO_RESULTS" || searchStatus === "SUCCESS_WITH_RESULTS" || searchStatus === "PARTIAL_RESULTS";
+          return (
+            <li key={k} className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p>{s.source_name ?? s.name}</p>
+                <p className="text-ink-3 text-xs">
+                  {s.source_type ?? s.kind ?? "source"}
+                  {s.applicable_status ? ` · ${s.applicable_status}` : ""}
+                </p>
+                {(s.error_reason || (s.message && !ok)) && (
+                  <p className="text-ink-3 text-xs">{s.error_reason ?? s.message}</p>
+                )}
+                {searchStatus && (
+                  <p className="text-ink-3 text-xs font-mono">{SOURCE_RESULT_LABEL[searchStatus] ?? searchStatus}</p>
+                )}
+                {s.last_successful_search && (
+                  <p className="text-ink-3 text-xs">Last success {relTime(s.last_successful_search)}</p>
+                )}
+              </div>
+              <Tag tone={ok ? "install" : s.status === "unavailable" || searchStatus === "AUTHENTICATION_REQUIRED" ? "unknown" : "avoid"}>
+                {searchStatus === "SUCCESS_NO_RESULTS"
+                  ? "0 items (searched)"
+                  : ok
+                    ? `${count} item${count === 1 ? "" : "s"}${s.cached ? " · cached" : ""}${s.stale ? " · stale" : ""}`
+                    : SOURCE_RESULT_LABEL[searchStatus ?? ""] ?? humanize(searchStatus ?? s.status)}
+              </Tag>
+            </li>
+          );
+        })}
       </ul>
     </Section>
   );
@@ -358,7 +441,7 @@ function CovStat({ label, value }: { label: string; value: number | undefined })
   return (
     <div className="border-line rounded-md border px-3 py-2">
       <p className="text-ink-3 text-xs">{label}</p>
-      <p className="tabular text-base font-semibold">{value ?? "—"}</p>
+      <p className="tabular text-base font-semibold">{value === undefined || value === null ? "not reported" : value}</p>
     </div>
   );
 }

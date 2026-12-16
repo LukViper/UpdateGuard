@@ -78,6 +78,8 @@ class MatchingProfile(BaseModel):
     packages: list[MatchingPackage] = Field(default_factory=list, max_length=200)
     dkms: list[MatchingPackage] = Field(default_factory=list, max_length=50)
     firmware_updates: list[FirmwareUpdateHint] = Field(default_factory=list, max_length=50)
+    # Optional Secure Boot state for UEFI dbx applicability (None = unknown / not probed).
+    secure_boot_enabled: bool | None = None
 
     def components_of(self, category: str) -> list[MatchingComponent]:
         return [c for c in self.components if c.category == category]

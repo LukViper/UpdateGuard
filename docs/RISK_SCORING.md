@@ -1,10 +1,14 @@
 # Technical Risk Scoring
 
 **Model kind:** heuristic (not a calibrated failure probability)  
-**Scoring version:** `2026.3.16`  
+**Scoring version:** `2026.12.16`  
 **Module:** `backend/app/services/risk/engine.py`
 
 Technical risk measures potential damage from installing an update, derived from **applicable failure evidence only**. It is independent of confidence and security urgency.
+
+**Technical risk states:** `CONFIRMED_LOW_RISK` | `OBSERVED_LOW_RISK` | `ELEVATED_RISK` | `HIGH_RISK` | `UNKNOWN`.  
+A numeric score of 0 with incomplete coverage is **UNKNOWN**, never presented as proven LOW risk.  
+Evidence freshness uses **collection/verification age**, not update release age. Zero reports do not inflate independent-report confidence. Official release metadata is not compatibility confirmation.
 
 ## Formula
 

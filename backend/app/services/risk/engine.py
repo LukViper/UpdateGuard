@@ -28,7 +28,7 @@ from app.services.risk.config import (
     band_level,
 )
 
-SCORING_VERSION = "2026.3.16"
+SCORING_VERSION = "2026.12.16"
 MODEL_KIND = "heuristic"
 MIN_COMMUNITY_SOURCES = 2
 EVIDENCE_FACTOR = {
@@ -64,6 +64,35 @@ EVIDENCE_STATES = (
     "sources_unavailable",
     "stale_evidence_only",
 )
+# Product-facing technical risk semantics (distinct from numeric score bands).
+TECHNICAL_RISK_STATES = (
+    "CONFIRMED_LOW_RISK",
+    "OBSERVED_LOW_RISK",
+    "ELEVATED_RISK",
+    "HIGH_RISK",
+    "UNKNOWN",
+)
+# Presentation vocabulary for evidence panels (never a blank dash when known).
+EVIDENCE_PRESENTATIONS = (
+    "no_evidence",
+    "no_matching_evidence",
+    "evidence_unavailable",
+    "evidence_not_yet_collected",
+    "evidence_stale",
+    "evidence_irrelevant",
+    "confirmed_compatible",
+    "confirmed_incompatible",
+)
+POLICY = {
+    "avoid_confirmed_severe": "policy.avoid.confirmed_severe_applicable",
+    "conditional_insufficient": "policy.conditional.insufficient_evidence",
+    "conditional_urgency_mitigate": "policy.conditional.high_urgency_nontrivial_risk",
+    "install_urgency_override": "policy.install.security_urgency_overrides_low_risk",
+    "install_clean_coverage": "policy.install.no_known_problems_adequate_coverage",
+    "postpone_serious": "policy.postpone.serious_credible_issues",
+    "conditional_mixed": "policy.conditional.mixed_or_incomplete",
+    "conditional_default": "policy.conditional.default_insufficient_certainty",
+}
 # Security exploit status → urgency factor 0–1
 EXPLOIT_SCORE = {
     "none": 0.15,
@@ -168,13 +197,22 @@ class AssessmentInput:
     update_fixes_vulnerability: bool = False
     feature_applicable: bool = True
     mandatory_update: bool = False
+    # Explicit applicability (applicable|not_applicable|reduced|unknown). None → inferred.
+    vulnerability_applicability: str | None = None
+    vulnerability_ids: list[str] = field(default_factory=list)
+    # UEFI dbx / Secure Boot context. None = unknown.
+    secure_boot_enabled: bool | None = None
+    # Optional product/label hints for security-class detection (e.g. UEFI dbx).
+    product: str = ""
+    component_label: str = ""
+    installed_version: str | None = None
 
 
 @dataclass
 class AssessmentResult:
     risk_score: float
     confidence_score: float
-    security_urgency_score: float
+    security_urgency_score: float | None
     risk_level: str
     confidence_level: str
     security_urgency_level: str
@@ -186,6 +224,8 @@ class AssessmentResult:
     explanation: dict
     relevant: list[IssueEvidence]
     recommendation_detail: dict = field(default_factory=dict)
+    technical_risk_state: str = "UNKNOWN"
+    evidence_presentation: str = "no_evidence"
 
 
 def _age_days(now: datetime, dt: datetime | None) -> float | None:
@@ -232,17 +272,31 @@ def _avoid_qualifying(i: IssueEvidence) -> bool:
 
 
 def _evidence_freshness(days: float | None) -> float:
+    """Score freshness from evidence *retrieval/verification* age, not update release age."""
     if days is None:
-        return 0.3
+        return 0.2
     return 1.0 if days <= 7 else 0.75 if days <= 30 else 0.5 if days <= 90 else 0.3
 
 
-def _factor(score: float, weight: float, detail: str) -> dict:
-    return {"score": round(score, 1), "weight": round(weight, 3), "contribution": round(score * weight, 1), "detail": detail}
+def _factor(score: float, weight: float, detail: str, *, status: str | None = None, applicable: bool = True) -> dict:
+    contrib = round(score * weight, 1) if applicable else 0.0
+    out = {"score": round(score, 1), "weight": round(weight, 3), "contribution": contrib, "detail": detail}
+    if status:
+        out["status"] = status
+    if not applicable:
+        out["applicable"] = False
+    return out
 
 
 def _security_issues(issues: list[IssueEvidence]) -> list[IssueEvidence]:
     return [i for i in issues if i.is_security or i.category in ("security", "privilege_escalation", "remote_code_execution", "vulnerability")]
+
+
+def _is_dbx_like(inp: AssessmentInput) -> bool:
+    blob = f"{inp.component_type} {inp.product} {inp.component_label} {inp.target_version}".lower()
+    return "dbx" in blob or ("uefi" in blob and "revocation" in blob) or (
+        inp.component_type == "system-firmware" and "dbx" in blob
+    )
 
 
 def determine_evidence_state(inp: AssessmentInput, relevant: list[IssueEvidence]) -> str:
@@ -267,6 +321,60 @@ def determine_evidence_state(inp: AssessmentInput, relevant: list[IssueEvidence]
     if inp.sources_unavailable > 0:
         return "no_problems_reported_by_available_sources"
     return "no_known_problems"
+
+
+def determine_technical_risk_state(
+    *,
+    evidence_state: str,
+    relevant: list[IssueEvidence],
+    risk: float,
+) -> str:
+    """Map observed evidence to an explicit technical-risk semantic state.
+
+    Missing evidence is UNKNOWN — never CONFIRMED/OBSERVED low risk.
+    """
+    if relevant:
+        if risk >= 75 or any(i.severity == "critical" and i.resolution_factor >= 1.0 for i in relevant):
+            return "HIGH_RISK"
+        return "ELEVATED_RISK"
+    if evidence_state == "confirmed_compatibility":
+        return "CONFIRMED_LOW_RISK"
+    if evidence_state == "no_known_problems":
+        return "OBSERVED_LOW_RISK"
+    return "UNKNOWN"
+
+
+def determine_evidence_presentation(
+    *,
+    evidence_state: str,
+    relevant: list[IssueEvidence],
+    inp: AssessmentInput,
+) -> str:
+    if evidence_state == "sources_unavailable":
+        return "evidence_unavailable"
+    if evidence_state == "stale_evidence_only":
+        return "evidence_stale"
+    if evidence_state == "confirmed_problem":
+        return "confirmed_incompatible"
+    if evidence_state == "confirmed_compatibility":
+        return "confirmed_compatible"
+    if inp.last_collected_at is None and inp.sources_succeeded == 0:
+        return "evidence_not_yet_collected"
+    if not relevant and evidence_state in (
+        "no_known_problems",
+        "no_problems_reported_by_available_sources",
+        "insufficient_evidence",
+    ):
+        if inp.sources_succeeded > 0 and inp.sources_with_results == 0 and inp.sources_no_results > 0:
+            return "no_matching_evidence"
+        if inp.sources_succeeded == 0:
+            return "no_evidence"
+        return "no_matching_evidence"
+    if relevant and all(i.match_level == "not_applicable" for i in inp.issues):
+        return "evidence_irrelevant"
+    if evidence_state == "insufficient_evidence":
+        return "no_evidence"
+    return "no_matching_evidence"
 
 
 def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentResult:
@@ -335,28 +443,40 @@ def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentRes
         ),
     }
     risk = round(min(100.0, sum(f["contribution"] for f in risk_factors.values())), 1)
-    risk_unknown = evidence_state in (
-        "insufficient_evidence",
-        "sources_unavailable",
-        "stale_evidence_only",
-        "no_problems_reported_by_available_sources",
-    ) and not relevant
-    # "no_known_problems" / "confirmed_compatibility" → low is honest for *observed* risk.
+    technical_risk_state = determine_technical_risk_state(evidence_state=evidence_state, relevant=relevant, risk=risk)
+    # Missing evidence → UNKNOWN level even when the numeric observed-failure score is 0.
+    risk_unknown = technical_risk_state == "UNKNOWN"
     risk_lvl = band_level(risk, unknown=risk_unknown)
 
     # ------------------------------------------------------------------ confidence
     obs = observation_factor(release_age)
+    # Retrieval age is distinct from release age. When collectors succeeded in this
+    # assessment but no explicit timestamp was stored, treat now as retrieval time.
+    effective_collected = inp.last_collected_at or (inp.now if inp.sources_succeeded > 0 else None)
+    collection_age = _age_days(inp.now, effective_collected)
     if relevant:
         top = relevant[0]
         total_rel = sum(i.relevance for i in relevant) or 1.0
         newest = min((d for d in (_age_days(inp.now, i.last_seen) for i in relevant) if d is not None), default=None)
-        cf = {
-            "independent_reports": (1 - math.exp(-sum(i.independent_reporters * i.relevance for i in relevant) / 4), "Independent reporters weighted by relevance"),
-            "source_reliability": (sum(i.source_reliability * i.relevance for i in relevant) / total_rel, "Reliability of sources behind applicable issues"),
-            "hardware_match": (top.match_weight, f"Top issue: {MATCH_LABEL[top.match_level]} ({top.hierarchy_label})"),
+        # Prefer retrieval age when known; fall back to newest report age (still not release age).
+        freshness_days = collection_age if collection_age is not None else newest
+        freshness_detail = (
+            f"Evidence retrieval age {collection_age:.0f}d"
+            if collection_age is not None
+            else (f"Most recent applicable report age {newest:.0f}d" if newest is not None else "Retrieval timestamp unknown")
+        )
+        if release_age is not None:
+            freshness_detail += f" (release age {release_age:.0f}d tracked separately)"
+        official_ack = top.official_ack or top.resolution_status not in ("unknown",)
+        cf_specs = {
+            "independent_reports": (1 - math.exp(-sum(i.independent_reporters * i.relevance for i in relevant) / 4), "Independent reporters weighted by relevance", None, True),
+            "source_reliability": (sum(i.source_reliability * i.relevance for i in relevant) / total_rel, "Reliability of sources behind applicable issues", None, True),
+            "hardware_match": (top.match_weight, f"Top issue: {MATCH_LABEL[top.match_level]} ({top.hierarchy_label})", None, True),
             "version_match": (
                 {"exact_target": 1.0, "same_branch": 0.8, "fixed_before_target": 1.0, "newer_than_target": 0.5, "installed_or_older": 0.5}.get(top.version_match, 0.4),
-                f"Top issue version match: {top.version_match.replace('_', ' ')}",
+                f"Top issue version match: {top.version_match.replace('_', ' ')} (version identity ≠ device compatibility)",
+                None,
+                True,
             ),
             "reproducibility": (
                 max(
@@ -368,45 +488,103 @@ def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentRes
                     )
                 ),
                 "Reproducible or vendor-confirmed evidence",
+                None,
+                True,
             ),
             "official_confirmation": (
-                1.0 if top.official_ack or top.resolution_status != "unknown" else 0.6 if inp.release_verified else 0.3,
-                "Official tracker or vendor status known" if top.official_ack or top.resolution_status != "unknown" else "No official acknowledgement found",
+                1.0 if official_ack else (0.25 if inp.release_verified else 0.1),
+                "Official tracker/vendor acknowledgement of the issue"
+                if official_ack
+                else (
+                    "Official release metadata only — not an official compatibility confirmation"
+                    if inp.release_verified
+                    else "No official acknowledgement or release metadata"
+                ),
+                "ISSUE_ACKNOWLEDGED" if official_ack else ("RELEASE_METADATA_ONLY" if inp.release_verified else "MISSING"),
+                True,
             ),
-            "evidence_freshness": (_evidence_freshness(newest), "Age of the most recent applicable report"),
+            "evidence_freshness": (
+                _evidence_freshness(freshness_days),
+                freshness_detail,
+                "UNKNOWN" if freshness_days is None else "OK",
+                freshness_days is not None,
+            ),
         }
         coverage_mult = 0.4 + 0.6 * coverage
         cap = 100.0
     else:
         positive = sum(p.reliability * p.match_weight for p in inp.positives)
         obs_eff = min(1.0, obs + 0.1 * positive)
-        cf = {
+        # Zero reports must NOT produce a high independent-report confidence score.
+        # Complete coverage + observation only modestly lifts silence quality (still ≪ failure evidence).
+        breadth = min(1.0, inp.community_sources_succeeded / MIN_COMMUNITY_SOURCES)
+        silence = 0.08 + 0.20 * breadth * coverage * obs_eff
+        freshness_detail = (
+            f"Evidence retrieval/verification age {collection_age:.0f}d"
+            if collection_age is not None
+            else "Collection timestamp unknown — freshness not assumed from release date"
+        )
+        if release_age is not None:
+            freshness_detail += f" (release age {release_age:.0f}d tracked separately)"
+        if inp.last_collected_at is None and collection_age is not None:
+            freshness_detail += "; retrieval inferred from successful search in this assessment"
+        official_score = 0.45 if (inp.release_verified and positive >= 0.7) else (0.25 if inp.release_verified else 0.1)
+        official_status = (
+            "RELEASE_PLUS_POSITIVE"
+            if official_score >= 0.45
+            else ("RELEASE_METADATA_ONLY" if inp.release_verified else "MISSING")
+        )
+        official_detail = (
+            "Official release metadata plus positive compatibility reports (still not vendor sign-off)"
+            if official_status == "RELEASE_PLUS_POSITIVE"
+            else (
+                "Official release metadata present — not an official compatibility confirmation"
+                if inp.release_verified
+                else "No official release metadata"
+            )
+        )
+        cf_specs = {
             "independent_reports": (
-                obs_eff * coverage,
-                f"No applicable problem reports; observation window {release_age:.0f} day(s)"
-                if release_age is not None
-                else "No applicable problem reports; release date unknown",
+                min(0.30, silence),
+                (
+                    f"Zero applicable failure reports after searching {inp.sources_succeeded}/{inp.sources_applicable} sources — silence is not independent confirmation of safety"
+                ),
+                "NO_REPORTS",
+                True,
             ),
-            "source_reliability": (inp.source_reliability_avg, "Average reliability of sources that were searched successfully"),
-            "hardware_match": (inp.profile_quality, "Completeness of this device's hardware identification"),
-            "version_match": (1.0 if inp.versions_known else 0.5, "Installed and target versions known" if inp.versions_known else "Installed version unknown"),
-            "reproducibility": (0.5, "Not applicable without reported issues"),
-            "official_confirmation": (
-                0.6 if inp.release_verified else 0.3,
-                "Release verified from an official source" if inp.release_verified else "Release not verified from an official source",
+            "source_reliability": (inp.source_reliability_avg, "Average reliability of sources that were searched successfully", None, True),
+            "hardware_match": (inp.profile_quality, "Completeness of this device's hardware identification", None, True),
+            "version_match": (
+                0.45 if inp.versions_known else 0.15,
+                "Installed/target versions identified — version identity is not a compatibility claim"
+                if inp.versions_known
+                else "Installed version unknown",
+                "IDENTITY_ONLY" if inp.versions_known else "MISSING",
+                True,
             ),
-            "evidence_freshness": (obs_eff, f"{len(inp.positives)} positive report(s) considered" if inp.positives else "Time since release"),
+            "reproducibility": (
+                0.0,
+                "NOT_APPLICABLE — no failure issue exists to assess reproducibility",
+                "NOT_APPLICABLE",
+                False,
+            ),
+            "official_confirmation": (official_score, official_detail, official_status, True),
+            "evidence_freshness": (
+                _evidence_freshness(collection_age),
+                freshness_detail,
+                "UNKNOWN" if collection_age is None else "OK",
+                collection_age is not None,
+            ),
         }
         coverage_mult = 1.0
-        breadth = min(1.0, inp.community_sources_succeeded / MIN_COMMUNITY_SOURCES)
-        # Incomplete / unavailable searches hard-cap confidence. Positive reports may lift
-        # the score within the band, but INSTALL still requires a stronger evidence_state.
         positive_boost = min(10.0, 2.0 * positive)
         if evidence_state in ("sources_unavailable", "insufficient_evidence", "stale_evidence_only"):
             cap = min(20 + 50 * obs_eff * coverage * breadth + positive_boost, 49.0)
         else:
             cap = 20 + 70 * obs_eff * coverage * breadth + positive_boost
-    confidence_factors = {k: _factor(100 * v, cw[k], d) for k, (v, d) in cf.items()}
+    confidence_factors = {
+        k: _factor(100 * v, cw[k], d, status=st, applicable=appl) for k, (v, d, st, appl) in cf_specs.items()
+    }
     confidence = round(min(cap, coverage_mult * sum(f["contribution"] for f in confidence_factors.values())), 1)
     confidence_factors["_adjustments"] = {
         "source_coverage": round(coverage, 3),
@@ -415,24 +593,31 @@ def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentRes
         "evidence_state": evidence_state,
         "sources_unavailable": inp.sources_unavailable,
         "sources_stale": inp.sources_stale,
+        "release_age_days": None if release_age is None else round(release_age, 1),
+        "collection_age_days": None if collection_age is None else round(collection_age, 1),
+        "calculation": (
+            f"confidence = min(cap={cap:.1f}, coverage_mult={coverage_mult:.3f} × Σ contributions); "
+            f"release_age and collection_age are tracked separately"
+        ),
     }
     confidence_lvl = band_level(confidence)
 
     # ------------------------------------------------------------------ security urgency
-    urgency_factors, urgency = _score_urgency(inp, relevant, uw)
-    urgency_lvl = band_level(urgency)
+    urgency_factors, urgency, urgency_lvl = _score_urgency(inp, relevant, uw)
 
     # ------------------------------------------------------------------ recommendation
     rec, detail = decide_recommendation(
         risk=risk,
         confidence=confidence,
-        urgency=urgency,
+        urgency=urgency if urgency is not None else -1.0,
         evidence_state=evidence_state,
         relevant=relevant,
         inp=inp,
         cfg=cfg,
+        technical_risk_state=technical_risk_state,
     )
 
+    evidence_presentation = determine_evidence_presentation(evidence_state=evidence_state, relevant=relevant, inp=inp)
     explanation = _explain(
         inp,
         relevant,
@@ -449,6 +634,9 @@ def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentRes
         release_age,
         evidence_state,
         detail,
+        technical_risk_state=technical_risk_state,
+        evidence_presentation=evidence_presentation,
+        collection_age=collection_age,
     )
     return AssessmentResult(
         risk_score=risk,
@@ -465,18 +653,47 @@ def assess(inp: AssessmentInput, cfg: RiskConfig | None = None) -> AssessmentRes
         explanation=explanation,
         relevant=relevant,
         recommendation_detail=detail,
+        technical_risk_state=technical_risk_state,
+        evidence_presentation=evidence_presentation,
     )
 
 
-def _score_urgency(inp: AssessmentInput, relevant: list[IssueEvidence], uw: dict[str, float]) -> tuple[dict, float]:
+def _infer_applicability(inp: AssessmentInput, sec: list[IssueEvidence]) -> str:
+    """Return applicable | not_applicable | reduced | unknown."""
+    if inp.vulnerability_applicability:
+        return inp.vulnerability_applicability
+    if not inp.feature_applicable:
+        return "not_applicable"
+    if sec:
+        return "applicable"
+    if inp.vulnerability_severity and inp.vulnerability_severity not in ("none", "unknown"):
+        return "applicable"
+    if _is_dbx_like(inp):
+        if inp.secure_boot_enabled is True:
+            return "applicable"
+        if inp.secure_boot_enabled is False:
+            return "reduced"
+        return "unknown"
+    if inp.is_security_update:
+        # Security-labeled without vuln metadata → do not invent applicability.
+        return "unknown"
+    return "not_applicable"
+
+
+def _score_urgency(
+    inp: AssessmentInput, relevant: list[IssueEvidence], uw: dict[str, float]
+) -> tuple[dict, float | None, str]:
+    """Return (factors, score_or_None, level). Score is None when applicability is unknown."""
     sec = _security_issues(relevant)
-    # Infer vulnerability severity from input or security issues.
+    dbx = _is_dbx_like(inp)
+    appl_status = _infer_applicability(inp, sec)
+
     vuln = inp.vulnerability_severity
     if vuln is None:
         if sec:
             worst = max(sec, key=lambda i: SEVERITY_SCORE.get(i.severity, 0))
             vuln = worst.severity
-        elif inp.is_security_update:
+        elif inp.is_security_update or dbx:
             vuln = "unknown"
         else:
             vuln = "none"
@@ -487,51 +704,152 @@ def _score_urgency(inp: AssessmentInput, relevant: list[IssueEvidence], uw: dict
             exploit = "active"
         elif "poc" in statuses:
             exploit = "poc"
-        elif inp.is_security_update or sec:
+        elif inp.is_security_update or sec or dbx:
             exploit = "unknown"
         else:
             exploit = "none"
 
+    ids = list(inp.vulnerability_ids)
+    id_note = f"; identifiers: {', '.join(ids[:5])}" if ids else ""
+
+    # --- Unknown applicability: do not invent a calibrated urgency score.
+    if appl_status == "unknown":
+        postpone_note = (
+            "Postponing a UEFI dbx update leaves revoked certificates trusted if Secure Boot is later enabled "
+            "or another boot path enforces the dbx; current Secure Boot state on this device is unknown."
+            if dbx
+            else "Vulnerability applicability to this device/configuration is unknown; urgency is not scored."
+        )
+        factors = {
+            "vulnerability_severity": _factor(
+                100 * VULN_SEVERITY_SCORE.get(vuln, 0.4),
+                uw["vulnerability_severity"],
+                f"Vulnerability severity: {vuln}{id_note}",
+                status="UNKNOWN" if vuln == "unknown" else "OK",
+            ),
+            "exploit_status": _factor(
+                100 * EXPLOIT_SCORE.get(exploit, 0.45),
+                uw["exploit_status"],
+                f"Exploit status: {exploit}",
+                status="UNKNOWN" if exploit == "unknown" else "OK",
+            ),
+            "applicability": _factor(
+                0.0,
+                uw["applicability"],
+                (
+                    "UEFI dbx applicability unknown — Secure Boot state not provided"
+                    if dbx and inp.secure_boot_enabled is None
+                    else "Vulnerability applicability to this platform/feature/config is unknown"
+                ),
+                status="UNKNOWN",
+                applicable=False,
+            ),
+            "exposure": _factor(
+                40.0 if (inp.is_security_update or dbx) else 20.0,
+                uw["exposure"],
+                postpone_note,
+                status="INFORMATIVE",
+            ),
+            "update_relevance": _factor(
+                50.0 if (inp.is_security_update or dbx or inp.update_fixes_vulnerability) else 20.0,
+                uw["update_relevance"],
+                (
+                    "Update concerns Secure Boot revocation (dbx) but whether it addresses a device-applicable vuln is unconfirmed"
+                    if dbx
+                    else "Update may be security-related; fix linkage/applicability unconfirmed"
+                ),
+                status="UNKNOWN",
+            ),
+        }
+        factors["_applicability_assessment"] = {
+            "status": "unknown",
+            "secure_boot_enabled": inp.secure_boot_enabled,
+            "is_dbx_like": dbx,
+            "vulnerability_ids": ids,
+            "postponement_implications": postpone_note,
+            "calculation": "security_urgency_score withheld (UNKNOWN) because applicability is unknown",
+        }
+        return factors, None, "unknown"
+
     sev_score = 100 * VULN_SEVERITY_SCORE.get(vuln, 0.4)
     exploit_score = 100 * EXPLOIT_SCORE.get(exploit, 0.45)
-    # Applicability: does the vuln/security issue affect this system?
-    if not inp.feature_applicable:
+
+    if appl_status == "not_applicable":
         appl = 10.0
         appl_detail = "Vulnerable feature appears disabled or not present on this device"
+    elif appl_status == "reduced" and dbx and inp.secure_boot_enabled is False:
+        appl = 40.0
+        appl_detail = (
+            "Secure Boot is disabled: dbx revocation is not currently enforced on this device. "
+            "Urgency is reduced but not zero — postponing leaves revoked certificates trusted if Secure Boot "
+            "is later enabled or another OS/boot path uses the dbx."
+        )
     elif sec:
         appl = 100 * max(i.relevance * i.risk_match_scale for i in sec)
         appl_detail = f"Security-related issue match strength {appl:.0f}/100"
-    elif inp.is_security_update:
-        appl = 70.0 if inp.versions_known else 50.0
-        appl_detail = "Security update for this platform; device-specific applicability uncertain"
+    elif dbx and inp.secure_boot_enabled is True:
+        appl = 85.0
+        appl_detail = "Secure Boot is enabled; UEFI dbx revocation is actively enforced on this device"
+    elif appl_status == "applicable":
+        appl = 70.0 if inp.versions_known else 55.0
+        appl_detail = "Security update assessed as applicable to this platform/configuration"
     else:
         appl = 15.0
         appl_detail = "No security applicability identified for this update"
 
-    exposure = 80.0 if inp.mandatory_update else (55.0 if inp.is_security_update or sec else 20.0)
-    exposure_detail = "Mandatory/security exposure" if exposure >= 55 else "Routine non-security exposure"
+    exposure = 80.0 if inp.mandatory_update else (55.0 if inp.is_security_update or sec or dbx else 20.0)
+    if dbx and inp.secure_boot_enabled is False:
+        exposure = 35.0
+    exposure_detail = "Mandatory/security exposure" if exposure >= 55 else (
+        "Reduced exposure while Secure Boot is disabled; residual risk if Secure Boot is enabled later"
+        if dbx and inp.secure_boot_enabled is False
+        else "Routine non-security exposure"
+    )
     if inp.update_fixes_vulnerability or any(i.fixed_by_this_update or i.fixed_in_target for i in sec):
         relevance = 90.0
         rel_detail = "This update is documented to address the vulnerability/issue"
-    elif inp.is_security_update or sec:
+    elif inp.is_security_update or sec or dbx:
         relevance = 60.0
-        rel_detail = "Update is security-related but fix linkage is incomplete"
+        rel_detail = (
+            "UEFI dbx update refreshes revocation list; treat as security-relevant even without a CVE id"
+            if dbx
+            else "Update is security-related but fix linkage is incomplete"
+        )
     else:
         relevance = 20.0
         rel_detail = "Update is not identified as addressing a security vulnerability"
 
     factors = {
-        "vulnerability_severity": _factor(sev_score, uw["vulnerability_severity"], f"Vulnerability severity: {vuln}"),
+        "vulnerability_severity": _factor(sev_score, uw["vulnerability_severity"], f"Vulnerability severity: {vuln}{id_note}"),
         "exploit_status": _factor(exploit_score, uw["exploit_status"], f"Exploit status: {exploit}"),
-        "applicability": _factor(appl, uw["applicability"], appl_detail),
+        "applicability": _factor(appl, uw["applicability"], appl_detail, status=appl_status.upper()),
         "exposure": _factor(exposure, uw["exposure"], exposure_detail),
         "update_relevance": _factor(relevance, uw["update_relevance"], rel_detail),
     }
-    # If feature not applicable, hard-cap urgency.
-    raw = sum(f["contribution"] for f in factors.values())
-    if not inp.feature_applicable:
+    raw = sum(f["contribution"] for f in factors.values() if isinstance(f, dict) and "contribution" in f)
+    if appl_status == "not_applicable":
         raw = min(raw, 25.0)
-    return factors, round(min(100.0, raw), 1)
+    # Secure Boot disabled: do not hard-zero; keep a reduced but non-trivial ceiling.
+    if appl_status == "reduced":
+        raw = min(raw, 45.0)
+    score = round(min(100.0, raw), 1)
+    factors["_applicability_assessment"] = {
+        "status": appl_status,
+        "secure_boot_enabled": inp.secure_boot_enabled,
+        "is_dbx_like": dbx,
+        "vulnerability_ids": ids,
+        "installed_version": inp.installed_version,
+        "target_version": inp.target_version,
+        "feature_applicable": inp.feature_applicable,
+        "postponement_implications": (
+            "Postponing leaves the revocation list stale; if Secure Boot is enabled later, previously-revoked "
+            "boot loaders may still be trusted until dbx is updated."
+            if dbx
+            else None
+        ),
+        "calculation": f"security_urgency_score = min(100, Σ contributions) → {score}",
+    }
+    return factors, score, band_level(score)
 
 
 def decide_recommendation(
@@ -543,19 +861,45 @@ def decide_recommendation(
     relevant: list[IssueEvidence],
     inp: AssessmentInput,
     cfg: RiskConfig,
+    technical_risk_state: str = "UNKNOWN",
 ) -> tuple[str, dict]:
     """Deterministic recommendation policy. Never invents evidence."""
     missing: list[str] = []
     if inp.sources_unavailable:
-        missing.append(f"{inp.sources_unavailable} applicable source(s) unavailable")
+        missing.append(f"{inp.sources_unavailable} applicable source(s) unavailable or failed")
     if inp.community_sources_succeeded < MIN_COMMUNITY_SOURCES:
-        missing.append("fewer than two community/bug-tracker sources searched successfully")
+        missing.append(
+            f"fewer than two community/bug-tracker sources searched successfully "
+            f"(have {inp.community_sources_succeeded})"
+        )
+    if inp.sources_succeeded < max(1, inp.sources_applicable // 2) and inp.sources_applicable > 0:
+        missing.append(
+            f"incomplete source coverage ({inp.sources_succeeded}/{inp.sources_applicable} applicable sources searched)"
+        )
     if not inp.versions_known:
         missing.append("installed version unknown")
     if inp.profile_quality < 0.6:
         missing.append("hardware identification incomplete")
     if inp.release_date is None:
         missing.append("release date unknown")
+    if inp.release_verified and not relevant and not any(p.match_weight >= 0.7 for p in inp.positives):
+        missing.append("official compatibility confirmation absent (release metadata is not confirmation)")
+    if evidence_state in ("insufficient_evidence", "sources_unavailable", "stale_evidence_only", "no_problems_reported_by_available_sources"):
+        missing.append(f"material evidence gap: {evidence_state.replace('_', ' ')}")
+    if technical_risk_state == "UNKNOWN":
+        missing.append("technical risk state is UNKNOWN — zero observed failures is not proof of safety")
+    if _is_dbx_like(inp) and inp.secure_boot_enabled is None:
+        missing.append("Secure Boot state unknown; UEFI dbx applicability cannot be confirmed")
+    if inp.is_security_update or _is_dbx_like(inp):
+        if inp.vulnerability_applicability == "unknown" or (
+            inp.vulnerability_applicability is None
+            and not inp.vulnerability_severity
+            and inp.secure_boot_enabled is None
+            and _is_dbx_like(inp)
+        ):
+            missing.append("vulnerability applicability unresolved")
+    if inp.last_collected_at is None and inp.sources_succeeded == 0:
+        missing.append("evidence collection timestamp unavailable")
 
     supporting = []
     contradicting = []
@@ -572,12 +916,30 @@ def decide_recommendation(
             contradicting.append({**entry, "why": "Issue is fixed or reduced in this version"})
         else:
             supporting.append({**entry, "why": f"{i.severity} issue with {MATCH_LABEL[i.match_level]}"})
+    if not relevant and inp.positives:
+        contradicting.append({"why": f"{len(inp.positives)} positive compatibility report(s) without matching failures"})
+    if not relevant and inp.sources_succeeded > 0:
+        supporting.append(
+            {
+                "why": (
+                    "Searched sources returned no matching device failure reports "
+                    "(negative/absent evidence — strength depends on coverage completeness)"
+                )
+            }
+        )
+    if inp.release_verified and not relevant:
+        contradicting.append(
+            {"why": "Official release record exists, but that is metadata — not a compatibility confirmation"}
+        )
 
     avoid_hit = any(_avoid_qualifying(i) for i in relevant)
-    reassessment = "Reassess when new independent reports arrive, a vendor fix is published, or unavailable sources recover."
+    reassessment = (
+        "Reassess when unavailable sources recover, new independent reports arrive, "
+        "official compatibility guidance is published, Secure Boot state is known, "
+        "or the observation window grows."
+    )
 
     # --- AVOID: severe confirmed applicable issue, no adequate mitigation.
-    # avoid_hit already requires high/critical + well-evidenced + strong match.
     if confidence >= cfg.avoid_min_confidence and avoid_hit:
         return "AVOID", _rec_detail(
             "AVOID",
@@ -589,6 +951,9 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device="Exact/strong hardware match with unfixed high/critical issue.",
+            policy_id=POLICY["avoid_confirmed_severe"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
     # --- Incomplete evidence → CONDITIONAL (never AVOID solely for missing data)
@@ -601,6 +966,11 @@ def decide_recommendation(
         conditions = ["Wait for broader source coverage or a longer observation window before installing."]
         if urgency >= cfg.high_urgency_threshold and risk < cfg.urgency_overrides_risk_below:
             conditions.append("Security urgency is high — prefer official guidance and mitigate exposure while awaiting evidence.")
+        if _is_dbx_like(inp):
+            conditions.append(
+                "For UEFI dbx: weigh Secure Boot enforcement needs against incomplete community evidence; "
+                "do not treat zero forum hits as confirmed safety."
+            )
         return "CONDITIONAL", _rec_detail(
             "CONDITIONAL",
             primary=reason,
@@ -611,6 +981,9 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device="Applicability uncertain due to incomplete evidence." if not relevant else supporting[0]["why"] if supporting else "Partial match evidence only.",
+            policy_id=POLICY["conditional_insufficient"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
     # --- High urgency can prefer install path for moderate technical risk (still not AVOID-level)
@@ -622,7 +995,6 @@ def decide_recommendation(
         and evidence_state in ("no_known_problems", "confirmed_compatibility", "no_problems_reported_by_available_sources", "confirmed_problem")
         and (not relevant or risk < cfg.postpone_min_risk)
     ):
-        # If there are confirmed problems at moderate risk, stay POSTPONE/CONDITIONAL instead.
         if relevant and risk >= 25:
             conditions = ["Apply vendor mitigations; security urgency is elevated but technical risk is non-trivial."]
             return "CONDITIONAL", _rec_detail(
@@ -635,6 +1007,9 @@ def decide_recommendation(
                 trigger=reassessment,
                 evidence_state=evidence_state,
                 device=supporting[0]["why"] if supporting else "See evidence breakdown.",
+                policy_id=POLICY["conditional_urgency_mitigate"],
+                technical_risk_state=technical_risk_state,
+                security_urgency=urgency,
             )
         return "INSTALL", _rec_detail(
             "INSTALL",
@@ -646,6 +1021,9 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device="No exact-device blocking failures identified.",
+            policy_id=POLICY["install_urgency_override"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
     # --- INSTALL: low observed risk, adequate confidence, enough community coverage
@@ -666,6 +1044,9 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device="No exact-device failure reports among relevant evidence.",
+            policy_id=POLICY["install_clean_coverage"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
     # --- POSTPONE: serious credible issues, plausible applicability, fix expected / verification pending
@@ -683,6 +1064,9 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device=supporting[0]["why"] if supporting else "Plausible but not AVOID-qualified match.",
+            policy_id=POLICY["postpone_serious"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
     # --- CONDITIONAL: incomplete-but-not-thin evidence, non-conclusive compatibility concerns
@@ -702,9 +1086,11 @@ def decide_recommendation(
             trigger=reassessment,
             evidence_state=evidence_state,
             device=supporting[0]["why"] if supporting else "No strong device match.",
+            policy_id=POLICY["conditional_mixed"],
+            technical_risk_state=technical_risk_state,
+            security_urgency=urgency,
         )
 
-    # Default: CONDITIONAL rather than blanket POSTPONE
     return "CONDITIONAL", _rec_detail(
         "CONDITIONAL",
         primary="Insufficient certainty for INSTALL or POSTPONE under the documented policy.",
@@ -715,6 +1101,9 @@ def decide_recommendation(
         trigger=reassessment,
         evidence_state=evidence_state,
         device="Undetermined.",
+        policy_id=POLICY["conditional_default"],
+        technical_risk_state=technical_risk_state,
+        security_urgency=urgency,
     )
 
 
@@ -729,6 +1118,9 @@ def _rec_detail(
     trigger: str,
     evidence_state: str,
     device: str,
+    policy_id: str,
+    technical_risk_state: str = "UNKNOWN",
+    security_urgency: float = -1.0,
 ) -> dict:
     return {
         "decision": decision,
@@ -740,6 +1132,12 @@ def _rec_detail(
         "reassessment_trigger": trigger,
         "evidence_state": evidence_state,
         "device_applicability": device,
+        "policy_id": policy_id,
+        "technical_risk_state": technical_risk_state,
+        "security_urgency_input": None if security_urgency < 0 else security_urgency,
+        "why_selected": primary,
+        "unavailable_sources_note": next((m for m in missing if "unavailable" in m or "incomplete source" in m), None),
+        "when_to_reassess": trigger,
     }
 
 
@@ -759,6 +1157,10 @@ def _explain(
     release_age,
     evidence_state,
     detail: dict,
+    *,
+    technical_risk_state: str,
+    evidence_presentation: str,
+    collection_age: float | None,
 ) -> dict:
     total_reporters = sum(i.independent_reporters for i in relevant)
     strong = [i for i in relevant if i.match_level in STRONG_MATCHES]
@@ -775,10 +1177,23 @@ def _explain(
     why = [
         f"{name.replace('_', ' ').capitalize()}: {f['score']:.0f}/100 × {f['weight']:.2f} = {f['contribution']:.1f}. {f['detail']}"
         for name, f in risk_factors.items()
+        if isinstance(f, dict) and "contribution" in f
     ]
+
+    def _fmt_urgency_line(name: str, f: dict) -> str:
+        status = f.get("status")
+        status_bit = f" [{status}]" if status else ""
+        if f.get("applicable") is False or f.get("score") is None:
+            return f"{name.replace('_', ' ').capitalize()}{status_bit}: not scored. {f.get('detail', '')}"
+        return (
+            f"{name.replace('_', ' ').capitalize()}{status_bit}: "
+            f"{f['score']:.0f}/100 × {f['weight']:.2f} = {f['contribution']:.1f}. {f['detail']}"
+        )
+
     why_urgency = [
-        f"{name.replace('_', ' ').capitalize()}: {f['score']:.0f}/100 × {f['weight']:.2f} = {f['contribution']:.1f}. {f['detail']}"
+        _fmt_urgency_line(name, f)
         for name, f in urgency_factors.items()
+        if isinstance(f, dict) and "contribution" in f
     ]
     problems = [
         {
@@ -843,8 +1258,14 @@ def _explain(
         caveats.append(f"Released {release_age:.0f} day(s) ago; problem reports typically take 1–2 weeks to surface.")
     if release_age is None:
         caveats.append("Release date unknown; the observation window could not be measured.")
-    if risk_lvl == "unknown":
-        caveats.append("Technical risk level is UNKNOWN because evidence is incomplete — the numeric risk score reflects observed failure evidence only, not a safety rating.")
+    if technical_risk_state == "UNKNOWN" or risk_lvl == "unknown":
+        caveats.append(
+            "Technical risk state is UNKNOWN — a 0/100 observed-failure score is not LOW risk when evidence is incomplete."
+        )
+    if urgency is None:
+        caveats.append("Security urgency is UNKNOWN because vulnerability applicability could not be determined.")
+    if inp.release_verified and evidence_presentation not in ("confirmed_compatible",):
+        caveats.append("Official release metadata is present but is not an official compatibility confirmation.")
     caveats.append("Scores are heuristic (not calibrated failure probabilities). Absence of reports is not proof of safety.")
 
     return {
@@ -856,7 +1277,10 @@ def _explain(
         "confidence_level": confidence_lvl,
         "security_urgency_level": urgency_lvl,
         "security_urgency_score": urgency,
+        "security_urgency_known": urgency is not None,
+        "technical_risk_state": technical_risk_state,
         "evidence_state": evidence_state,
+        "evidence_presentation": evidence_presentation,
         "why_score": why,
         "why_urgency": why_urgency,
         "reported_problems": problems,
@@ -881,14 +1305,17 @@ def _explain(
         },
         "verified_at": (inp.last_collected_at or inp.now).isoformat(),
         "release_age_days": None if release_age is None else round(release_age, 1),
+        "collection_age_days": None if collection_age is None else round(collection_age, 1),
         "caveats": caveats,
         "recommendation_detail": detail,
         "primary_reason": detail.get("primary_reason"),
+        "policy_id": detail.get("policy_id"),
         "required_conditions": detail.get("required_conditions", []),
         "reassessment_trigger": detail.get("reassessment_trigger"),
         "missing_information": detail.get("missing_information", []),
         "supporting_evidence": detail.get("supporting_evidence", []),
         "contradicting_evidence": detail.get("contradicting_evidence", []),
+        "applicability_assessment": urgency_factors.get("_applicability_assessment"),
         "issue_snapshot": {
             str(i.issue_id): {
                 "independent": i.independent_reporters,

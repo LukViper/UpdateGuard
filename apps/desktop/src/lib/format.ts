@@ -77,6 +77,39 @@ export const EVIDENCE_STATE_LABEL: Record<string, string> = {
   stale_evidence_only: "Stale evidence only",
 };
 
+export const TECHNICAL_RISK_STATE_LABEL: Record<string, string> = {
+  CONFIRMED_LOW_RISK: "Confirmed low risk",
+  OBSERVED_LOW_RISK: "Observed low risk",
+  ELEVATED_RISK: "Elevated risk",
+  HIGH_RISK: "High risk",
+  UNKNOWN: "Unknown — insufficient evidence",
+};
+
+export const EVIDENCE_PRESENTATION_LABEL: Record<string, string> = {
+  no_evidence: "No evidence collected",
+  no_matching_evidence: "No matching evidence for this device",
+  evidence_unavailable: "Evidence unavailable (sources failed)",
+  evidence_not_yet_collected: "Evidence not yet collected",
+  evidence_stale: "Evidence stale",
+  evidence_irrelevant: "Evidence collected but irrelevant",
+  confirmed_compatible: "Confirmed compatible",
+  confirmed_incompatible: "Confirmed incompatible",
+};
+
+export const SOURCE_RESULT_LABEL: Record<string, string> = {
+  SUCCESS_WITH_RESULTS: "Results found",
+  SUCCESS_NO_RESULTS: "Searched — zero results",
+  PARTIAL_RESULTS: "Partial results",
+  AUTHENTICATION_REQUIRED: "Authentication required",
+  RATE_LIMITED: "Rate limited",
+  ACCESS_DENIED: "Access denied",
+  TIMEOUT: "Timeout",
+  NETWORK_ERROR: "Network error",
+  PARSE_ERROR: "Parse error",
+  UNSUPPORTED: "Unsupported",
+  STALE_DATA: "Stale cached data",
+};
+
 export const MATCH_LABEL: Record<string, string> = {
   exact_device: "Exact laptop/device model",
   exact_component: "Exact component (same hardware IDs)",

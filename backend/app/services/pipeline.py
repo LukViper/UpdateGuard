@@ -65,6 +65,7 @@ from app.services.risk.source_status import (
     SourceCoverage,
     SourceSearchResult,
     classify_legacy,
+    legacy_from_result,
     retry_eligible,
 )
 from app.services.versioning import aware, compare_versions
@@ -144,7 +145,41 @@ class UpdateCoverage:
 
     def as_dict(self) -> dict:
         rich = self._rich.summary()
-        # Merge legacy keys with rich buckets (backward compatible).
+        # Merge legacy keys with rich buckets; expose one canonical source status shape.
+        sources: dict[str, dict] = {}
+        for k, legacy in self.sources.items():
+            rich_src = rich["sources"].get(k, {})
+            merged = {**legacy, **rich_src}
+            result_status = merged.get("result_status") or classify_legacy(
+                merged.get("status", "unavailable"),
+                items=int(merged.get("items") or merged.get("result_count") or 0),
+                message=merged.get("message") or merged.get("error_detail"),
+                stale=bool(merged.get("stale")),
+            )
+            result_count = int(merged.get("result_count") if merged.get("result_count") is not None else merged.get("items") or 0)
+            error_reason = None
+            if result_status not in ("SUCCESS_WITH_RESULTS", "SUCCESS_NO_RESULTS", "PARTIAL_RESULTS", "STALE_DATA"):
+                error_reason = merged.get("message") or merged.get("error_detail")
+            elif result_status == "SUCCESS_NO_RESULTS":
+                error_reason = None
+            sources[k] = {
+                **merged,
+                "name": merged.get("name") or merged.get("source_name") or k,
+                "source_name": merged.get("source_name") or merged.get("name") or k,
+                "source_type": merged.get("kind")
+                or ("official_release" if k.startswith("release:") else "community"),
+                "kind": merged.get("kind") or ("official_release" if k.startswith("release:") else None),
+                "applicable_status": "unsupported" if result_status == "UNSUPPORTED" else "applicable",
+                "search_status": result_status,
+                "result_status": result_status,
+                "status": merged.get("status") or legacy_from_result(result_status),
+                "result_count": result_count,
+                "items": result_count,
+                "last_successful_search": merged.get("last_success_at") or merged.get("last_successful_search"),
+                "last_success_at": merged.get("last_success_at") or merged.get("last_successful_search"),
+                "error_reason": error_reason,
+                "message": merged.get("message") if merged.get("message") is not None else error_reason,
+            }
         return {
             "applicable": rich["applicable"],
             "succeeded": rich["succeeded"],
@@ -155,7 +190,7 @@ class UpdateCoverage:
             "unsupported": rich["unsupported"],
             "community_succeeded": rich["community_succeeded"],
             "coverage_ratio": rich["coverage_ratio"],
-            "sources": {**{k: {**v, **rich["sources"].get(k, {})} for k, v in self.sources.items()}},
+            "sources": sources,
         }
 
 
@@ -494,10 +529,18 @@ class Pipeline:
         in_scope = ctx.in_scope(scope)
         quality = (sum(1 for c in in_scope if c.model_key) / len(in_scope)) if in_scope else 0.5
         last_runs = [aware(x) for x in db.scalars(select(CollectorRun.finished_at).where(CollectorRun.query_key.in_(keys), CollectorRun.status == "ok"))]
-        is_security = rel.component_type in ("windows-cumulative", "windows-security") or "security" in (rel.product or "").lower()
+        product_l = (rel.product or "").lower()
+        label_l = (getattr(du, "component_label", None) or rel.component_type or "").lower()
+        is_dbx = "dbx" in product_l or "dbx" in label_l or ("uefi" in product_l and "revocation" in product_l)
+        is_security = (
+            rel.component_type in ("windows-cumulative", "windows-security", "system-firmware")
+            or "security" in product_l
+            or is_dbx
+        )
         for ev in evidences:
             if ev.category in ("security", "privilege_escalation", "remote_code_execution", "vulnerability"):
                 ev.is_security = True
+        secure_boot = getattr(profile, "secure_boot_enabled", None)
 
         result = assess(
             AssessmentInput(
@@ -525,6 +568,10 @@ class Pipeline:
                 sources_unavailable=coverage.get("unavailable", 0),
                 sources_stale=coverage.get("stale", 0),
                 is_security_update=is_security,
+                secure_boot_enabled=secure_boot,
+                product=rel.product or "",
+                component_label=getattr(du, "component_label", None) or rel.component_type or "",
+                installed_version=du.current_version,
             ),
             self.risk_cfg,
         )
@@ -534,7 +581,7 @@ class Pipeline:
             device_update_id=du.id,
             risk_score=result.risk_score,
             confidence_score=result.confidence_score,
-            security_urgency_score=result.security_urgency_score,
+            security_urgency_score=result.security_urgency_score if result.security_urgency_score is not None else 0.0,
             security_urgency_level=result.security_urgency_level,
             security_urgency_factors=result.urgency_factors,
             evidence_state=result.evidence_state,
