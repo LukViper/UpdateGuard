@@ -1,6 +1,6 @@
 [project]
 name = "updateguard-backend"
-version = "0.1.1"
+version = "0.1.2"
 description = "UpdateGuard update intelligence and risk assessment service"
 requires-python = ">=3.11"
 dependencies = [
